@@ -230,6 +230,13 @@ body {
   font-weight: 700;
   padding-top: 4px;
 }
+.sheet-group-label small {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 400;
+  color: var(--text-light);
+}
+.sheet-deck-icon { margin-right: 3px; }
 .sheet-cards {
   list-style: none;
   margin: 0;
@@ -240,7 +247,6 @@ body {
   grid-template-columns: 1fr;
   gap: 2px;
 }
-.sheet-cards--rakuchin { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
 .sheet-card {
   display: flex;
   align-items: center;
@@ -289,30 +295,6 @@ body {
 }
 .sheet-swap:hover { background: var(--primary-light); }
 .sheet-none { color: var(--text-light); font-size: 0.8rem; }
-.sheet-note {
-  font-size: 0.75rem;
-  color: var(--text-light);
-  margin: 4px 0 0;
-}
-.sheet-shop-line {
-  font-size: 0.82rem;
-  margin: 2px 0;
-}
-.sheet-shop-line--meat {
-  background: var(--accent-light);
-  border-radius: 8px;
-  padding: 6px 10px;
-}
-.sheet-shop-line--meat small { color: var(--text-light); }
-.sheet-meatday-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 0.75rem;
-  color: var(--text-light);
-  margin-top: 4px;
-  cursor: pointer;
-}
 .print-only { display: none !important; }
 .sheet-settings {
   margin-top: 10px;
@@ -321,6 +303,17 @@ body {
 }
 .sheet-settings summary { cursor: pointer; }
 .sheet-settings-body { padding-top: 6px; }
+.sheet-meatday { margin-bottom: 6px; }
+.sheet-meatday[hidden] { display: none; }
+.sheet-meatday-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sheet-meatday-list { margin: 2px 0 0; font-size: 0.75rem; }
 .sheet-settings-label {
   display: block;
   font-size: 0.78rem;
@@ -755,6 +748,17 @@ body {
 .memo-label--reitou { background: #e3f2fd; color: #1565c0; }
 .memo-label--shitaji { background: #fce4ec; color: #c2185b; }
 .memo-label--sugudeki { background: #f3e5f5; color: #7b1fa2; }
+.memo-label--quick { background: #fff3e0; color: #e65100; }
+.memo-label--rakuchin { background: #eef5e6; color: #4e7a2f; }
+/* 旧「作りたい」欄は ぱぱっと・らくちん に置き換え（データは残す） */
+.memo-section--retired { display: none !important; }
+.memo-sheet-items { flex: 1 1 0; min-width: 0; }
+.memo-sheet-wrap { flex: 1 1 0; min-width: 0; }
+.memo-sheet-note {
+  margin: 2px 0 0;
+  font-size: 0.72rem;
+  color: var(--text-light);
+}
 
 .memo-input {
   flex: 1 1 0;
@@ -2933,31 +2937,57 @@ body {
   .sheet-swap,
   .sheet-settings,
   .no-print { display: none !important; }
-  .sheet .print-only { display: grid !important; }
-  /* 2週間カレンダー（14マス・手書き用） */
-  .sheet-cal {
+  .sheet .print-only { display: block !important; }
+  /* 画面用の手札リストは印刷しない（月カレンダーの週の枠に入れる） */
+  .sheet-block--main { display: none !important; }
+  /* 月のカレンダー：対象の2週は「日付の帯＋週の手札の枠」、それ以外は小さい枠 */
+  .sheet-month { margin: 1mm 0 1.5mm; }
+  .sheet-month-title {
+    font-size: 11pt;
+    font-weight: 700;
+    color: #333;
+    text-align: center;
+    margin-bottom: 0.6mm;
+  }
+  .sheet-month-grid {
+    display: grid;
     grid-template-columns: repeat(7, 1fr);
-    margin: 1.2mm 0 1.5mm;
     border-top: 1.5px solid #666;
     border-left: 1.5px solid #666;
   }
-  .sheet-cal-cell {
+  .sheet-month-wd {
+    font-size: 8pt;
+    font-weight: 700;
+    text-align: center;
+    color: #333;
+    background: #f0f0f0 !important;
+    padding: 0.3mm 0;
+    border-right: 1px solid #999;
+    border-bottom: 1px solid #999;
+  }
+  .sheet-month-wd--sun { color: #c84b31; }
+  .sheet-month-wd--sat { color: #5a8a3c; }
+  .sheet-month-day {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 0.3mm;
-    min-height: 21mm;
-    padding: 0.8mm 1mm;
+    gap: 0.2mm;
+    padding: 0.4mm 1mm;
     border-right: 1px solid #999;
     border-bottom: 1px solid #999;
     overflow: hidden;
   }
-  .sheet-cal-date { font-size: 8.5pt; font-weight: 700; color: #333; line-height: 1.2; }
-  .sheet-cal-date small { font-size: 6.5pt; font-weight: 400; margin-left: 0.6mm; }
-  .sheet-cal-cell--sun .sheet-cal-date { color: #c84b31; }
-  .sheet-cal-cell--sat .sheet-cal-date { color: #5a8a3c; }
-  .sheet-cal-event,
-  .sheet-cal-menu {
+  .sheet-month-day--small { min-height: 6.5mm; }
+  .sheet-month-day--target { min-height: 8.5mm; }
+  .sheet-month-date { font-size: 8.5pt; font-weight: 700; color: #333; line-height: 1.2; }
+  .sheet-month-day--small .sheet-month-date { font-size: 7pt; font-weight: 400; color: #666; }
+  .sheet-month-day--other .sheet-month-date { color: #bbb; }
+  .sheet-month-day--sun .sheet-month-date { color: #c84b31; }
+  .sheet-month-day--sat .sheet-month-date { color: #5a8a3c; }
+  .sheet-month-day--other.sheet-month-day--sun .sheet-month-date,
+  .sheet-month-day--other.sheet-month-day--sat .sheet-month-date { color: #bbb; }
+  .sheet-month-event,
+  .sheet-month-menu {
     max-width: 100%;
     font-size: 6.5pt;
     line-height: 1.2;
@@ -2965,8 +2995,17 @@ body {
     border-radius: 8px;
     padding: 0.2mm 1.2mm;
   }
-  .sheet-cal-event { border: 1px solid #5a8a3c; }
-  .sheet-cal-menu { border: 1px solid #e8763a; }
+  .sheet-month-event { border: 1px solid #5a8a3c; }
+  .sheet-month-menu { border: 1px solid #e8763a; }
+  .sheet-month-hand {
+    grid-column: 1 / -1;
+    padding: 1mm 2mm 1.2mm;
+    border-right: 1px solid #999;
+    border-bottom: 1.5px solid #666;
+  }
+  .sheet-month-hand-label { font-size: 8.5pt; font-weight: 700; color: #333; margin-bottom: 0.4mm; }
+  .sheet-month-hand-label small { font-size: 7pt; font-weight: 400; color: #555; margin-left: 1.5mm; }
+  .sheet-deck-icon { margin-right: 1mm; }
 
   .sheet-urgent {
     font-size: 9pt;
@@ -2982,7 +3021,6 @@ body {
   .sheet-group { border-top: 1px solid #ccc; padding: 0.6mm 0; }
   .sheet-group-label { font-size: 9pt; color: #333; padding-top: 0.2mm; flex-basis: 5.6em; }
   .sheet-cards { grid-template-columns: 1fr 1fr; gap: 0.4mm 4mm; }
-  .sheet-cards--rakuchin { grid-template-columns: 1fr 1fr 1fr; }
   .sheet-card { align-items: flex-start; gap: 1.5mm; padding: 0.3mm 0; }
   .sheet-check {
     display: inline-block !important;
@@ -2997,11 +3035,6 @@ body {
   .sheet-card-note { display: inline; font-size: 7.5pt; color: #555; margin-left: 1.5mm; }
   .sheet-badge { font-size: 6.5pt; color: #333; border-color: #5a8a3c; }
   .sheet-badge--urgent { border-color: #c84b31; }
-  .sheet-cards--blank {
-    margin-top: 0.8mm;
-    padding-left: calc(5.6em + 8px);
-    grid-template-columns: 1fr 1fr 1fr;
-  }
   .sheet-blank-line {
     flex: 1;
     min-height: 5mm;
@@ -3009,14 +3042,12 @@ body {
     font-size: 9pt;
     color: #777;
   }
-  .sheet-note,
-  .sheet-shop-line { font-size: 8.5pt; color: #333; }
-  .sheet-shop-line--meat {
-    background: none !important;
-    border: 1px solid #e8763a;
-    padding: 0.6mm 2mm;
-  }
-  .sheet-shop-line--meat small { font-size: 7.5pt; color: #555; }
+  /* 献立メモの ぱぱっと・らくちん（シートの手札と同じ見た目で、3列） */
+  .memo-sheet-items { grid-template-columns: 1fr 1fr 1fr; }
+  #memoSheetQuick { grid-template-columns: 1fr 1fr; }
+  .memo-sheet-wrap { flex: 1 1 0; }
+  .memo-sheet-note { font-size: 7.5pt; color: #555; margin: 0.3mm 0 0; }
+  .calendar-memo .sheet-card-name { font-size: 9pt; }
 
   /* カレンダーは画面で閉じていても、印刷対象なら出す */
   .calendar-section { margin: 0; }

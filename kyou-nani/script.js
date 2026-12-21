@@ -621,7 +621,7 @@ const SHEET_AVOID_RECENT = 2;          // 直近いくつのシートに出た�
 const MAIN_CAP = 2;                    // 1枚のシートで同じメイン食材は2枚まで
 const MAIN_CAP_OVERRIDE = { "ひき肉": 1 }; // ひき肉は「安い時だけ」なので1枚まで
 const MEAT_DAY_INTERVAL_DAYS = 21;     // 前回の肉の日から3週間以上空いたら肉の日を入れる（≒月1）
-const BLANK_CARD_LINES = 3;            // 印刷時の「＋ もらい物・買った物」空欄
+const BLANK_LINES_PER_WEEK = 2;        // 印刷時、週ごとの「＋ もらい物・買った物」空欄（2列の行がそろうよう、カードが奇数なら1つ）
 const REDEAL_REPLACE_DAYS = 3;         // 開始から3日以内の配り直しは「置き換え」（前のシートは使わなかった扱い）
 const SHEET_HISTORY_KEEP_DAYS = 120;   // これより古い履歴は保存時に削除
 
@@ -656,6 +656,7 @@ function normalizeSheetCard(c) {
     note: c.note || "",
     twoDay: !!c.twoDay,
     urgent: !!c.urgent,
+    week: c.week === 1 || c.week === 2 ? c.week : 0, // 0 = 未割り当て（表示時に自動で振り分け）
   };
 }
 
@@ -710,6 +711,7 @@ function sheetHistoryEntry(sheet) {
 // replacedStart: 配り直しで置き換えるシートの開始日（その履歴は消す）
 function saveSheet(sheet, replacedStart) {
   const norm = normalizeSheet(sheet);
+  if (norm) assignWeeks(norm.cards); // 週の振り分けは保存時に確定（入れ替えで他のカードが動かないように）
   if (!norm) return;
   _sheetCache = norm;
   localStorage.setItem(SHEET_KEY, JSON.stringify(norm));
@@ -782,7 +784,33 @@ function deckPool(deck) {
 }
 
 function menuToCard(m) {
-  return { name: m.name.trim(), deck: m.deck || "", main: m.main || "", note: m.note || "", twoDay: !!m.twoDay, urgent: false };
+  return { name: m.name.trim(), deck: m.deck || "", main: m.main || "", note: m.note || "", twoDay: !!m.twoDay, urgent: false, week: 0 };
+}
+
+// シートは日曜始まりの2週（カレンダーの行に合わせる）。
+// 日〜水に配ったらその週の日曜から、木〜土に配ったら次の日曜から（1週目がほとんど残っていないため）
+function sheetStartKeyFor(date) {
+  const wd = date.getDay();
+  return toDateKey(addDays(date, wd >= 4 ? 7 - wd : -wd));
+}
+
+// カレンダーの週の枠に入れる手札＝ぱぱっと・らくちん以外（ぱぱっと・らくちんは献立メモ欄へ）
+function isHandCard(c) {
+  return c.deck !== "quick" && c.deck !== "rakuchin";
+}
+
+// 手札（肉・魚）を1週目/2週目に振り分ける。急ぎは1週目、残りは「日数」（2日もつ料理は2）が少ない週へ
+function assignWeeks(cards) {
+  const load = { 1: 0, 2: 0 };
+  const days = (c) => (c.twoDay ? 2 : 1);
+  const hand = cards.filter(isHandCard);
+  hand.forEach((c) => { if (c.week) load[c.week] += days(c); });
+  hand.filter((c) => !c.week && c.urgent).forEach((c) => { c.week = 1; load[1] += days(c); });
+  hand.filter((c) => !c.week).forEach((c) => {
+    c.week = load[1] <= load[2] ? 1 : 2;
+    load[c.week] += days(c);
+  });
+  return cards;
 }
 
 // 直近のシート（開始日が beforeKey より前のもの）に出た料理名
@@ -839,9 +867,7 @@ function shouldHaveMeatDay(startKey) {
   return !last || daysBetween(last, startKey) >= MEAT_DAY_INTERVAL_DAYS;
 }
 
-function buildDealtSheet() {
-  const today = new Date();
-  const start = toDateKey(today);
+function buildDealtSheet(start) {
   const settings = getSheetSettings();
   const recent = recentSheetNames(start);
   const cards = [];
@@ -849,9 +875,10 @@ function buildDealtSheet() {
     cards.push(...pickFromDeck(deck, settings.counts[deck] || 0, recent, cards));
   });
   const rakuchin = pickFromDeck("rakuchin", settings.counts.rakuchin || 0, recent, []);
+  assignWeeks(cards);
   return {
     start,
-    end: toDateKey(addDays(today, SHEET_DAYS - 1)),
+    end: toDateKey(addDays(parseDateKey(start), SHEET_DAYS - 1)),
     cards,
     rakuchin,
     urgent: "",
@@ -870,14 +897,20 @@ function dealSheet() {
   }
   // 始めてすぐの配り直しは置き換え扱い：前のシートを履歴から消してから配る
   // （使わなかったシートが「最近出た料理」「前回の肉の日」に数えられないように）
-  const replacedStart = elapsed <= REDEAL_REPLACE_DAYS && current.start !== today ? current.start : null;
+  const newStart = sheetStartKeyFor(new Date());
+  const replacedStart =
+    current && current.start !== newStart && Math.abs(daysBetween(current.start, newStart)) <= REDEAL_REPLACE_DAYS
+      ? current.start
+      : null;
+  const prevHistory = _sheetHistoryCache;
   if (replacedStart) {
     const hist = { ...getSheetHistory() };
     delete hist[replacedStart];
     _sheetHistoryCache = hist;
   }
-  const sheet = buildDealtSheet();
+  const sheet = buildDealtSheet(newStart);
   if (sheet.cards.length === 0 && sheet.rakuchin.length === 0) {
+    _sheetHistoryCache = prevHistory; // 配れなかったので置き換えもしない
     showToast("手札のメニューがありません（メニュータブで登録）");
     return;
   }
@@ -893,6 +926,8 @@ function swapSheetCard(kind, idx) {
   const card = list && list[idx];
   if (!card) return;
   const deck = card.deck || (kind === "rakuchin" ? "rakuchin" : "");
+  // 週が未確定のシートは、いま表示している振り分けで確定してから入れ替える
+  if (kind === "cards") assignWeeks(list);
   if (!DECKS[deck]) {
     showToast("入れ替え候補がありません");
     return;
@@ -916,49 +951,96 @@ function swapSheetCard(kind, idx) {
   ];
   const cands = tiers.find((t) => t.length > 0);
   const next = cands[Math.floor(Math.random() * cands.length)];
-  list[idx] = menuToCard(next);
-  saveSheet(sheet);
-}
-
-function toggleSheetMeatDay(on) {
-  const sheet = getSheet();
-  if (!sheet) return;
-  sheet.meatDay = !!on;
+  list[idx] = { ...menuToCard(next), week: card.week || 0 };
   saveSheet(sheet);
 }
 
 // --- 表示 ---
-function sheetCardHtml(card, kind, idx) {
+function sheetCardHtml(card, kind, idx, withIcon) {
   const badges =
     (card.urgent ? `<span class="sheet-badge sheet-badge--urgent">急ぎ</span>` : "") +
     (card.twoDay ? `<span class="sheet-badge">2日</span>` : "");
+  const icon = withIcon && DECKS[card.deck] ? `<span class="sheet-deck-icon">${DECKS[card.deck].icon}</span>` : "";
   return `<li class="sheet-card">
     <span class="sheet-check" aria-hidden="true"></span>
     <span class="sheet-card-text">
-      <span class="sheet-card-name">${escapeHtml(card.name)}</span>${badges}
+      ${icon}<span class="sheet-card-name">${escapeHtml(card.name)}</span>${badges}
       ${card.note ? `<span class="sheet-card-note">${escapeHtml(card.note)}</span>` : ""}
     </span>
     <button type="button" class="sheet-swap" data-kind="${kind}" data-idx="${idx}" title="入れ替え" aria-label="${escapeHtml(card.name)}を入れ替え">↻</button>
   </li>`;
 }
 
-// 印刷用：シート期間の2週間カレンダー（14マス）。予定・カレンダーに入れたメモを表示し、残りは手書き用の余白
-function sheetCalendarHtml(sheet) {
+function blankCardsHtml(n) {
+  return Array.from({ length: n })
+    .map(() => `<li class="sheet-card sheet-card--blank"><span class="sheet-check" aria-hidden="true"></span><span class="sheet-blank-line">＋</span></li>`)
+    .join("");
+}
+
+// 手札（肉・魚）を週ごとに。元の並び（sheet.cards の添字）を保ったまま返す
+function handCardsByWeek(sheet) {
+  const withWeeks = assignWeeks(sheet.cards.map((c) => ({ ...c })));
+  const byWeek = { 1: [], 2: [] };
+  withWeeks.forEach((c, i) => {
+    if (isHandCard(c)) byWeek[c.week === 2 ? 2 : 1].push({ c, i });
+  });
+  return byWeek;
+}
+
+function dayItemsHtml(key) {
+  return (
+    getEventArray(key).map((e) => `<span class="sheet-month-event">${escapeHtml(e)}</span>`).join("") +
+    getMenuArray(key).map((m) => `<span class="sheet-month-menu">${escapeHtml(m)}</span>`).join("")
+  );
+}
+
+// 印刷用：月のカレンダー。対象の2週は「日付の帯＋週の手札の枠（7日ぶん結合）」、それ以外の週は小さい枠
+function sheetMonthHtml(sheet, byWeek) {
   const start = parseDateKey(sheet.start);
-  const days = Math.min(SHEET_DAYS, Math.max(1, daysBetween(sheet.start, sheet.end) + 1));
-  let cells = "";
-  for (let i = 0; i < days; i++) {
-    const d = addDays(start, i);
-    const key = toDateKey(d);
-    const wd = d.getDay();
-    const label = i === 0 || d.getDate() === 1 ? `${d.getMonth() + 1}/${d.getDate()}` : String(d.getDate());
-    const items =
-      getEventArray(key).map((e) => `<span class="sheet-cal-event">${escapeHtml(e)}</span>`).join("") +
-      getMenuArray(key).map((m) => `<span class="sheet-cal-menu">${escapeHtml(m)}</span>`).join("");
-    const cls = wd === 0 ? " sheet-cal-cell--sun" : wd === 6 ? " sheet-cal-cell--sat" : "";
-    cells += `<div class="sheet-cal-cell${cls}"><span class="sheet-cal-date">${label}<small>${"日月火水木金土"[wd]}</small></span>${items}</div>`;
-  }
-  return `<div class="sheet-cal print-only">${cells}</div>`;
+  const w1 = addDays(start, -start.getDay());
+  const w2 = addDays(w1, 7);
+  const w1Key = toDateKey(w1);
+  const w2Key = toDateKey(w2);
+  const y = start.getFullYear();
+  const m = start.getMonth();
+  const first = new Date(y, m, 1);
+  const last = new Date(y, m + 1, 0);
+  const weekKeys = new Set([w1Key, w2Key]);
+  for (let d = addDays(first, -first.getDay()); d <= last; d = addDays(d, 7)) weekKeys.add(toDateKey(d));
+  const endOfW2 = addDays(w2, 6);
+  const title =
+    `${y}年${m + 1}月` +
+    (endOfW2.getMonth() !== m ? `〜${endOfW2.getFullYear() !== y ? endOfW2.getFullYear() + "年" : ""}${endOfW2.getMonth() + 1}月` : "");
+
+  let html = `<div class="sheet-month print-only"><div class="sheet-month-title">${title}</div><div class="sheet-month-grid">`;
+  "日月火水木金土".split("").forEach((w, i) => {
+    html += `<div class="sheet-month-wd${i === 0 ? " sheet-month-wd--sun" : i === 6 ? " sheet-month-wd--sat" : ""}">${w}</div>`;
+  });
+  [...weekKeys].sort().forEach((key) => {
+    const ws = parseDateKey(key);
+    const week = key === w1Key ? 1 : key === w2Key ? 2 : 0;
+    for (let i = 0; i < 7; i++) {
+      const d = addDays(ws, i);
+      const dk = toDateKey(d);
+      const cls = [
+        "sheet-month-day",
+        week ? "sheet-month-day--target" : "sheet-month-day--small",
+        !week && d.getMonth() !== m ? "sheet-month-day--other" : "",
+        i === 0 ? "sheet-month-day--sun" : i === 6 ? "sheet-month-day--sat" : "",
+      ].filter(Boolean).join(" ");
+      const label = d.getDate() === 1 || (week && i === 0) ? `${d.getMonth() + 1}/${d.getDate()}` : String(d.getDate());
+      html += `<div class="${cls}"><span class="sheet-month-date">${label}</span>${dayItemsHtml(dk)}</div>`;
+    }
+    if (week) {
+      const label = week === 1 ? "1週目" : "2週目 <small>1週目に作れなかったものもここでOK</small>";
+      html += `<div class="sheet-month-hand">
+        <div class="sheet-month-hand-label">${label}</div>
+        <ul class="sheet-cards">${byWeek[week].map(({ c, i }) => sheetCardHtml(c, "cards", i, true)).join("")}${blankCardsHtml(byWeek[week].length % 2 ? BLANK_LINES_PER_WEEK - 1 : BLANK_LINES_PER_WEEK)}</ul>
+      </div>`;
+    }
+  });
+  html += `</div></div>`;
+  return html;
 }
 
 function renderSheet() {
@@ -968,73 +1050,78 @@ function renderSheet() {
   const period = $("sheetPeriod");
   if (period) period.textContent = sheet ? `${formatMonthDay(sheet.start)}〜${formatMonthDay(sheet.end)}` : "";
   renderSheetSettings();
+  renderMemoSheetItems(sheet);
 
   if (!sheet) {
     body.innerHTML = `<p class="sheet-empty">まだシートがありません。「🎲 おまかせで配る」か、PCの Claude Code で「献立の印刷」と打つと作れます。</p>`;
     return;
   }
 
-  let html = sheetCalendarHtml(sheet);
+  const byWeek = handCardsByWeek(sheet);
+  let html = "";
   if (sheet.urgent) {
     html += `<div class="sheet-urgent">🔥 急ぎで使う：${escapeHtml(sheet.urgent)}</div>`;
   }
 
-  // 主菜の手札（種類ごと）
+  // 画面：週ごとの手札（肉・魚）
+  const w1 = addDays(parseDateKey(sheet.start), -parseDateKey(sheet.start).getDay());
   html += `<div class="sheet-block sheet-block--main">
-    <h3 class="sheet-block-title">主菜の手札 <small>日付なし・作ったら✓・作らなかったら飛ばしてOK</small></h3>`;
-  const groups = [...MAIN_DECKS, "other"];
-  groups.forEach((deck) => {
-    const items = sheet.cards
-      .map((c, i) => ({ c, i }))
-      .filter(({ c }) => (deck === "other" ? !MAIN_DECKS.includes(c.deck) : c.deck === deck));
-    if (items.length === 0) return;
-    const label = DECKS[deck] ? `${DECKS[deck].icon} ${DECKS[deck].label}` : "✏️ その他";
-    html += `<div class="sheet-group sheet-group--${deck}">
-      <div class="sheet-group-label">${label}</div>
-      <ul class="sheet-cards">${items.map(({ c, i }) => sheetCardHtml(c, "cards", i)).join("")}</ul>
+    <h3 class="sheet-block-title">主菜の手札 <small>作ったら✓・1週目に作れなかったら2週目でOK</small></h3>`;
+  [1, 2].forEach((week) => {
+    const ws = addDays(w1, (week - 1) * 7);
+    const range = `${ws.getMonth() + 1}/${ws.getDate()}〜`;
+    html += `<div class="sheet-group">
+      <div class="sheet-group-label">${week}週目<small>${range}</small></div>
+      <ul class="sheet-cards">${byWeek[week].map(({ c, i }) => sheetCardHtml(c, "cards", i, true)).join("") || `<li class="sheet-none">—</li>`}</ul>
     </div>`;
   });
-  html += `<ul class="sheet-cards sheet-cards--blank print-only">${Array.from({ length: BLANK_CARD_LINES })
-    .map(() => `<li class="sheet-card sheet-card--blank"><span class="sheet-check" aria-hidden="true"></span><span class="sheet-blank-line">＋</span></li>`)
-    .join("")}</ul>`;
   html += `</div>`;
 
-  // らくちん
-  html += `<div class="sheet-block sheet-block--rakuchin">
-    <h3 class="sheet-block-title">🥫 ヘトヘトの日 <small>らくちんストック（今回サミットで買う分）</small></h3>
-    <ul class="sheet-cards sheet-cards--rakuchin">${sheet.rakuchin.map((c, i) => sheetCardHtml(c, "rakuchin", i)).join("") || `<li class="sheet-none">—</li>`}</ul>
-    <p class="sheet-note">それでも無理な日：納豆ごはん＋味噌汁／お惣菜／テイクアウト</p>
-  </div>`;
-
-  // 副菜・味噌汁
-  html += `<div class="sheet-block sheet-block--sides">
-    <h3 class="sheet-block-title">🥗 副菜・味噌汁 <small>2日分まとめて作る（下の副菜早見表）・作れない日は「🥢出すだけ」</small></h3>
-  </div>`;
-
-  // 買い物
-  const settings = getSheetSettings();
-  html += `<div class="sheet-block sheet-block--shop">
-    <h3 class="sheet-block-title">🛒 買い物</h3>
-    <p class="sheet-shop-line">サミット（2週に1回）：いつものセット＋上のらくちんストック</p>
-    ${sheet.meatDay
-      ? `<p class="sheet-shop-line sheet-shop-line--meat">★ 肉の日（あおば・土日月）：${escapeHtml(sheet.meatList || settings.meatList)}<br><small>買ったら小分け冷凍（15分まで）・下味は「袋で揉むだけ」を2袋まで</small></p>`
-      : ""}
-    <label class="sheet-meatday-toggle no-print"><input type="checkbox" id="sheetMeatDayToggle"${sheet.meatDay ? " checked" : ""} /> 今回は肉の日あり</label>
-  </div>`;
+  // 印刷：月のカレンダーの中に週ごとの手札
+  html += sheetMonthHtml(sheet, byWeek);
 
   body.innerHTML = html;
-
   body.querySelectorAll(".sheet-swap").forEach((btn) => {
     btn.addEventListener("click", () => swapSheetCard(btn.dataset.kind, Number(btn.dataset.idx)));
   });
-  const meatToggle = $("sheetMeatDayToggle");
-  if (meatToggle) meatToggle.addEventListener("change", () => toggleSheetMeatDay(meatToggle.checked));
+}
+
+// 献立メモ欄の「ぱぱっと」「らくちん」（シートから自動で入る）
+function renderMemoSheetItems(sheet) {
+  const quickEl = $("memoSheetQuick");
+  const rakuEl = $("memoSheetRakuchin");
+  if (!quickEl || !rakuEl) return;
+  const none = `<li class="sheet-none">—</li>`;
+  quickEl.innerHTML = sheet
+    ? sheet.cards.map((c, i) => (c.deck === "quick" ? sheetCardHtml(c, "cards", i) : "")).join("") || none
+    : none;
+  rakuEl.innerHTML = sheet ? sheet.rakuchin.map((c, i) => sheetCardHtml(c, "rakuchin", i)).join("") || none : none;
+  [quickEl, rakuEl].forEach((el) => {
+    el.querySelectorAll(".sheet-swap").forEach((btn) => {
+      btn.addEventListener("click", () => swapSheetCard(btn.dataset.kind, Number(btn.dataset.idx)));
+    });
+  });
+}
+
+function toggleSheetMeatDay(on) {
+  const sheet = getSheet();
+  if (!sheet) return;
+  sheet.meatDay = !!on;
+  saveSheet(sheet);
 }
 
 function renderSheetSettings() {
   const wrap = $("sheetSettings");
   if (!wrap) return;
   const s = getSheetSettings();
+  // 肉の日（紙には載せない。画面の設定の中だけで確認・切り替え）
+  const sheet = getSheet();
+  const meatToggle = $("sheetMeatDayToggle");
+  const meatRow = $("sheetMeatDayRow");
+  if (meatRow) meatRow.hidden = !sheet;
+  if (meatToggle && sheet) meatToggle.checked = sheet.meatDay;
+  const meatNow = $("sheetMeatDayList");
+  if (meatNow) meatNow.textContent = sheet && sheet.meatDay ? `買うもの：${sheet.meatList || s.meatList}` : "";
   wrap.querySelectorAll("input[data-count]").forEach((el) => {
     if (document.activeElement !== el) el.value = s.counts[el.dataset.count];
   });
@@ -1064,9 +1151,11 @@ function setupSheet() {
   }
   const dealBtn = $("sheetDealBtn");
   if (dealBtn) dealBtn.addEventListener("click", dealSheet);
+  const meatToggle = $("sheetMeatDayToggle");
+  if (meatToggle) meatToggle.addEventListener("change", () => toggleSheetMeatDay(meatToggle.checked));
   const settings = $("sheetSettings");
   if (settings) {
-    settings.querySelectorAll("input").forEach((el) => {
+    settings.querySelectorAll("input[data-count], #sheetMeatList").forEach((el) => {
       el.addEventListener("change", () => {
         saveSheetSettings(collectSheetSettings());
         renderSheet();
@@ -3966,9 +4055,9 @@ function init() {
 }
 
 // ===== 印刷オプション =====
-// v2: 2週間シート導入に合わせて既定を「シート＋副菜早見表」に（旧設定のカレンダーONを引き継がない）
-const PRINT_OPTS_KEY = "kondate_print_opts_v2";
-const PRINT_OPT_DEFAULTS = { sheet: true, calendar: false, memo: false, pinned: false, expiry: false, sides: true };
+// v3: ぱぱっと・らくちんを献立メモ欄に移したので、既定を「シート＋献立メモ＋副菜早見表」に
+const PRINT_OPTS_KEY = "kondate_print_opts_v3";
+const PRINT_OPT_DEFAULTS = { sheet: true, calendar: false, memo: true, pinned: false, expiry: false, sides: true };
 
 function getPrintOpts() {
   try {

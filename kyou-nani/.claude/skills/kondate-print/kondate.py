@@ -70,14 +70,17 @@ def as_list(v):
     return []
 
 
-def today_key():
-    return datetime.date.today().isoformat()
+def sheet_start_for(day):
+    """シートは日曜始まりの2週（カレンダーの行に合わせる）。日〜水ならその週の日曜、木〜土なら次の日曜（アプリと同じ）。"""
+    wd = (day.weekday() + 1) % 7  # 日曜=0
+    return day + datetime.timedelta(days=7 - wd if wd >= 4 else -wd)
 
 
 def cmd_context():
     today = datetime.date.today()
-    start = today.isoformat()
-    end = (today + datetime.timedelta(days=SHEET_DAYS - 1)).isoformat()
+    start_date = sheet_start_for(today)
+    start = start_date.isoformat()
+    end = (start_date + datetime.timedelta(days=SHEET_DAYS - 1)).isoformat()
 
     menu = as_list(get("menuList", []))
     catalog = {d: [] for d in DECKS}
@@ -102,7 +105,7 @@ def cmd_context():
         h = history.get(k) or {}
         recent += as_list(h.get("cards")) + as_list(h.get("rakuchin"))
     last_meat = max((k for k in past_keys if (history.get(k) or {}).get("meatDay")), default=None)
-    meat_day = last_meat is None or (today - datetime.date.fromisoformat(last_meat)).days >= MEAT_DAY_INTERVAL_DAYS
+    meat_day = last_meat is None or (start_date - datetime.date.fromisoformat(last_meat)).days >= MEAT_DAY_INTERVAL_DAYS
 
     raw_settings = get("sheets/settings", {})
     settings = {
@@ -158,13 +161,14 @@ def _card(c, default_deck=""):
         "note": c.get("note", ""),
         "twoDay": bool(c.get("twoDay")),
         "urgent": bool(c.get("urgent")),
+        "week": c.get("week") if type(c.get("week")) is int and c.get("week") in (1, 2) else 0,
     }
 
 
 def cmd_save(path):
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    start = data.get("start") or today_key()
+    start = data.get("start") or sheet_start_for(datetime.date.today()).isoformat()
     datetime.date.fromisoformat(start)  # 形式チェック
     end = data.get("end") or (datetime.date.fromisoformat(start) + datetime.timedelta(days=SHEET_DAYS - 1)).isoformat()
     cards = [c for c in (_card(x) for x in data.get("cards", [])) if c]
@@ -193,7 +197,7 @@ def cmd_save(path):
     cur_start = current.get("start")
     if cur_start and cur_start != start:
         try:
-            if 0 <= (start_date - datetime.date.fromisoformat(cur_start)).days <= REDEAL_REPLACE_DAYS:
+            if abs((start_date - datetime.date.fromisoformat(cur_start)).days) <= REDEAL_REPLACE_DAYS:
                 updates[cur_start] = None
         except ValueError:
             pass

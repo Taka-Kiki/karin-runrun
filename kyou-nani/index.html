@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./images/icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#FFB56B" />
-    <link rel="stylesheet" href="./style.css?v=18" />
+    <link rel="stylesheet" href="./style.css?v=19" />
   </head>
   <body>
     <header class="site-header">
@@ -32,6 +32,10 @@
         <details class="sheet-settings" id="sheetSettings">
           <summary>⚙️ シートの設定</summary>
           <div class="sheet-settings-body">
+            <div class="sheet-meatday" id="sheetMeatDayRow" hidden>
+              <label class="sheet-meatday-toggle"><input type="checkbox" id="sheetMeatDayToggle" /> このシートは肉の日あり（あおば・月1）</label>
+              <p class="sheet-meatday-list" id="sheetMeatDayList"></p>
+            </div>
             <p class="sheet-settings-label">1枚に入れる枚数</p>
             <div class="sheet-settings-counts">
               <label>🍖 肉 <input type="number" min="0" max="10" data-count="meat" /></label>
@@ -83,7 +87,20 @@
           献立メモ <span class="toggle-arrow" id="memoToggleArrow">▼</span>
         </button>
         <div class="calendar-memo-body" id="calendarMemoBody">
-          <div class="memo-section">
+          <!-- 2週間シートの「ぱぱっと」「らくちん」（シートから自動で入る） -->
+          <div class="memo-section memo-section--sheet">
+            <span class="memo-label memo-label--quick">ぱぱっと</span>
+            <ul class="sheet-cards memo-sheet-items" id="memoSheetQuick"></ul>
+          </div>
+          <div class="memo-section memo-section--sheet">
+            <span class="memo-label memo-label--rakuchin">らくちん</span>
+            <div class="memo-sheet-wrap">
+              <ul class="sheet-cards memo-sheet-items" id="memoSheetRakuchin"></ul>
+              <p class="memo-sheet-note">それでも無理な日：納豆ごはん＋味噌汁／お惣菜／テイクアウト</p>
+            </div>
+          </div>
+          <!-- 旧「作りたい」欄（ぱぱっと・らくちんに置き換え。データは残すため非表示） -->
+          <div class="memo-section memo-section--retired">
             <label class="memo-label memo-label--tsukuritai">作りたい</label>
             <textarea class="memo-input" id="memoTsukuritai" rows="1"></textarea>
             <button type="button" class="memo-pick-btn" id="memoPickBtn">＋ メニューから追加</button>
@@ -391,7 +408,7 @@
           <label class="print-opt"><input type="checkbox" data-print="sheet" /> <span>🗒️ 2週間シート</span></label>
           <label class="print-opt"><input type="checkbox" data-print="calendar" /> <span>📅 カレンダー（記録・予定）</span></label>
           <label class="print-opt"><input type="checkbox" data-print="sides" /> <span>🥗 副菜早見表</span></label>
-          <label class="print-opt"><input type="checkbox" data-print="memo" /> <span>📝 献立メモ</span></label>
+          <label class="print-opt"><input type="checkbox" data-print="memo" /> <span>📝 献立メモ（ぱぱっと・らくちん）</span></label>
           <label class="print-opt"><input type="checkbox" data-print="pinned" /> <span>🥬 今ある食材</span></label>
           <label class="print-opt"><input type="checkbox" data-print="expiry" /> <span>⏰ 在庫の期限</span></label>
         </div>
@@ -429,6 +446,6 @@
 
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-    <script defer src="./script.js?v=15"></script>
+    <script defer src="./script.js?v=16"></script>
   </body>
 </html>
