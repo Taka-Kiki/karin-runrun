@@ -613,7 +613,7 @@ const DECKS = {
 };
 const MAIN_DECKS = ["meat", "fish", "quick"]; // 主菜の手札（らくちんは別枠）
 const SHEET_SETTINGS_DEFAULT = {
-  counts: { meat: 5, fish: 3, quick: 2, rakuchin: 6 },
+  counts: { meat: 6, fish: 4, quick: 2, rakuchin: 6 }, // 手札（肉・魚）は選べるよう10枚以上
   meatList: "豚こま 1kg・鶏もも 1kg・手羽元 0.8kg（安ければひき肉 300g）",
 };
 const SHEET_DAYS = 14;
@@ -956,7 +956,8 @@ function swapSheetCard(kind, idx) {
 }
 
 // --- 表示 ---
-function sheetCardHtml(card, kind, idx, withIcon) {
+// hideNote: らくちんは品名だけ（説明は出さない）
+function sheetCardHtml(card, kind, idx, withIcon, hideNote) {
   const badges =
     (card.urgent ? `<span class="sheet-badge sheet-badge--urgent">急ぎ</span>` : "") +
     (card.twoDay ? `<span class="sheet-badge">2日</span>` : "");
@@ -965,7 +966,7 @@ function sheetCardHtml(card, kind, idx, withIcon) {
     <span class="sheet-check" aria-hidden="true"></span>
     <span class="sheet-card-text">
       ${icon}<span class="sheet-card-name">${escapeHtml(card.name)}</span>${badges}
-      ${card.note ? `<span class="sheet-card-note">${escapeHtml(card.note)}</span>` : ""}
+      ${card.note && !hideNote ? `<span class="sheet-card-note">${escapeHtml(card.note)}</span>` : ""}
     </span>
     <button type="button" class="sheet-swap" data-kind="${kind}" data-idx="${idx}" title="入れ替え" aria-label="${escapeHtml(card.name)}を入れ替え">↻</button>
   </li>`;
@@ -1095,7 +1096,7 @@ function renderMemoSheetItems(sheet) {
   quickEl.innerHTML = sheet
     ? sheet.cards.map((c, i) => (c.deck === "quick" ? sheetCardHtml(c, "cards", i) : "")).join("") || none
     : none;
-  rakuEl.innerHTML = sheet ? sheet.rakuchin.map((c, i) => sheetCardHtml(c, "rakuchin", i)).join("") || none : none;
+  rakuEl.innerHTML = sheet ? sheet.rakuchin.map((c, i) => sheetCardHtml(c, "rakuchin", i, false, true)).join("") || none : none;
   [quickEl, rakuEl].forEach((el) => {
     el.querySelectorAll(".sheet-swap").forEach((btn) => {
       btn.addEventListener("click", () => swapSheetCard(btn.dataset.kind, Number(btn.dataset.idx)));

@@ -19,7 +19,7 @@ BASE = "https://kyou-nani-default-rtdb.asia-southeast1.firebasedatabase.app"
 APP_URL = "https://taka-kiki.github.io/karin-runrun/kyou-nani/"
 DECKS = ["meat", "fish", "quick", "rakuchin"]
 SETTINGS_DEFAULT = {
-    "counts": {"meat": 5, "fish": 3, "quick": 2, "rakuchin": 6},
+    "counts": {"meat": 6, "fish": 4, "quick": 2, "rakuchin": 6},  # 手札（肉・魚）は選べるよう10枚以上
     "meatList": "豚こま 1kg・鶏もも 1kg・手羽元 0.8kg（安ければひき肉 300g）",
 }
 SHEET_DAYS = 14
