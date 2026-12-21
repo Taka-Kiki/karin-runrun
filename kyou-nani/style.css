@@ -752,10 +752,8 @@ body {
 .memo-label--rakuchin { background: #eef5e6; color: #4e7a2f; }
 /* 旧「作りたい」欄は ぱぱっと・らくちん に置き換え（データは残す） */
 .memo-section--retired { display: none !important; }
-.memo-sheet-items { flex: 1 1 0; min-width: 0; }
-.memo-sheet-wrap { flex: 1 1 0; min-width: 0; }
 .memo-sheet-note {
-  margin: 2px 0 0;
+  margin: -4px 0 8px;
   font-size: 0.72rem;
   color: var(--text-light);
 }
@@ -3045,12 +3043,8 @@ body {
     font-size: 9pt;
     color: #777;
   }
-  /* 献立メモの ぱぱっと・らくちん（シートの手札と同じ見た目で、3列） */
-  .memo-sheet-items { grid-template-columns: 1fr 1fr 1fr; }
-  #memoSheetQuick { grid-template-columns: 1fr 1fr; }
-  .memo-sheet-wrap { flex: 1 1 0; }
-  .memo-sheet-note { font-size: 7.5pt; color: #555; margin: 0.3mm 0 0; }
-  .calendar-memo .sheet-card-name { font-size: 9pt; }
+  /* 献立メモ「らくちん」の下の一言 */
+  .memo-sheet-note { font-size: 7.5pt; color: #555; margin: -0.3mm 0 0.6mm; }
 
   /* カレンダーは画面で閉じていても、印刷対象なら出す */
   .calendar-section { margin: 0; }

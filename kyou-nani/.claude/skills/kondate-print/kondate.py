@@ -209,6 +209,15 @@ def cmd_save(path):
             pass
     _request("sheets/current", "PUT", sheet)
     _request("sheets/history", "PATCH", updates)
+    # ぱぱっと・らくちんは献立メモ欄に文字で入れる（アプリで手直しできる）
+    _request(
+        "memo",
+        "PATCH",
+        {
+            "quick": "、".join(c["name"] for c in cards if c["deck"] == "quick"),
+            "rakuchin": "、".join(c["name"] for c in rakuchin),
+        },
+    )
     print(f"保存しました: {start}〜{end}（主菜 {len(cards)}枚 / らくちん {len(rakuchin)}種 / 肉の日 {'あり' if sheet['meatDay'] else 'なし'}）")
 
     # 新しい料理を手札カタログ（メニュー）に登録。既にある名前はスキップ

@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./images/icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#FFB56B" />
-    <link rel="stylesheet" href="./style.css?v=20" />
+    <link rel="stylesheet" href="./style.css?v=21" />
   </head>
   <body>
     <header class="site-header">
@@ -87,18 +87,16 @@
           献立メモ <span class="toggle-arrow" id="memoToggleArrow">▼</span>
         </button>
         <div class="calendar-memo-body" id="calendarMemoBody">
-          <!-- 2週間シートの「ぱぱっと」「らくちん」（シートから自動で入る） -->
-          <div class="memo-section memo-section--sheet">
-            <span class="memo-label memo-label--quick">ぱぱっと</span>
-            <ul class="sheet-cards memo-sheet-items" id="memoSheetQuick"></ul>
+          <!-- 2週間シートの「ぱぱっと」「らくちん」（配ると自動で入り、手で書き換えられる） -->
+          <div class="memo-section">
+            <label class="memo-label memo-label--quick" for="memoQuick">ぱぱっと</label>
+            <textarea class="memo-input" id="memoQuick" rows="1"></textarea>
           </div>
-          <div class="memo-section memo-section--sheet">
-            <span class="memo-label memo-label--rakuchin">らくちん</span>
-            <div class="memo-sheet-wrap">
-              <ul class="sheet-cards memo-sheet-items" id="memoSheetRakuchin"></ul>
-              <p class="memo-sheet-note">それでも無理な日：納豆ごはん＋味噌汁／お惣菜／テイクアウト</p>
-            </div>
+          <div class="memo-section">
+            <label class="memo-label memo-label--rakuchin" for="memoRakuchin">らくちん</label>
+            <textarea class="memo-input" id="memoRakuchin" rows="1"></textarea>
           </div>
+          <p class="memo-sheet-note">それでも無理な日：納豆ごはん＋味噌汁／お惣菜／テイクアウト</p>
           <!-- 旧「作りたい」欄（ぱぱっと・らくちんに置き換え。データは残すため非表示） -->
           <div class="memo-section memo-section--retired">
             <label class="memo-label memo-label--tsukuritai">作りたい</label>
@@ -446,6 +444,6 @@
 
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-    <script defer src="./script.js?v=17"></script>
+    <script defer src="./script.js?v=18"></script>
   </body>
 </html>

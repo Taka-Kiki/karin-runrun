@@ -157,9 +157,11 @@ const memoReitou = $("memoReitou");
 const memoShitaji = $("memoShitaji");
 const memoSugudeki = $("memoSugudeki");
 const memoPickBtn = $("memoPickBtn");
-const MEMO_FIELDS = ["tsukuritai", "men", "sakana", "reitou", "shitaji", "sugudeki"];
-const MEMO_INPUTS = { tsukuritai: () => memoTsukuritai, men: () => memoMen, sakana: () => memoSakana, reitou: () => memoReitou, shitaji: () => memoShitaji, sugudeki: () => memoSugudeki };
-const MEMO_ELS = [memoTsukuritai, memoMen, memoSakana, memoReitou, memoShitaji, memoSugudeki];
+const memoQuick = $("memoQuick");       // 2週間シートの「ぱぱっと」（配ると自動で入る・手直し可）
+const memoRakuchin = $("memoRakuchin"); // 2週間シートの「らくちん」（同上）
+const MEMO_FIELDS = ["tsukuritai", "men", "sakana", "reitou", "shitaji", "sugudeki", "quick", "rakuchin"];
+const MEMO_INPUTS = { tsukuritai: () => memoTsukuritai, men: () => memoMen, sakana: () => memoSakana, reitou: () => memoReitou, shitaji: () => memoShitaji, sugudeki: () => memoSugudeki, quick: () => memoQuick, rakuchin: () => memoRakuchin };
+const MEMO_ELS = [memoTsukuritai, memoMen, memoSakana, memoReitou, memoShitaji, memoSugudeki, memoQuick, memoRakuchin];
 const pinnedStockChips = $("pinnedStockChips");
 const pinnedStockEmpty = $("pinnedStockEmpty");
 
@@ -915,6 +917,7 @@ function dealSheet() {
     return;
   }
   saveSheet(sheet, replacedStart);
+  setMemoFromSheet(sheet);
   showToast("配りました");
 }
 
@@ -956,8 +959,7 @@ function swapSheetCard(kind, idx) {
 }
 
 // --- 表示 ---
-// hideNote: らくちんは品名だけ（説明は出さない）
-function sheetCardHtml(card, kind, idx, withIcon, hideNote) {
+function sheetCardHtml(card, kind, idx, withIcon) {
   const badges =
     (card.urgent ? `<span class="sheet-badge sheet-badge--urgent">急ぎ</span>` : "") +
     (card.twoDay ? `<span class="sheet-badge">2日</span>` : "");
@@ -966,7 +968,7 @@ function sheetCardHtml(card, kind, idx, withIcon, hideNote) {
     <span class="sheet-check" aria-hidden="true"></span>
     <span class="sheet-card-text">
       ${icon}<span class="sheet-card-name">${escapeHtml(card.name)}</span>${badges}
-      ${card.note && !hideNote ? `<span class="sheet-card-note">${escapeHtml(card.note)}</span>` : ""}
+      ${card.note ? `<span class="sheet-card-note">${escapeHtml(card.note)}</span>` : ""}
     </span>
     <button type="button" class="sheet-swap" data-kind="${kind}" data-idx="${idx}" title="入れ替え" aria-label="${escapeHtml(card.name)}を入れ替え">↻</button>
   </li>`;
@@ -1051,7 +1053,6 @@ function renderSheet() {
   const period = $("sheetPeriod");
   if (period) period.textContent = sheet ? `${formatMonthDay(sheet.start)}〜${formatMonthDay(sheet.end)}` : "";
   renderSheetSettings();
-  renderMemoSheetItems(sheet);
 
   if (!sheet) {
     body.innerHTML = `<p class="sheet-empty">まだシートがありません。「🎲 おまかせで配る」か、PCの Claude Code で「献立の印刷」と打つと作れます。</p>`;
@@ -1084,23 +1085,6 @@ function renderSheet() {
   body.innerHTML = html;
   body.querySelectorAll(".sheet-swap").forEach((btn) => {
     btn.addEventListener("click", () => swapSheetCard(btn.dataset.kind, Number(btn.dataset.idx)));
-  });
-}
-
-// 献立メモ欄の「ぱぱっと」「らくちん」（シートから自動で入る）
-function renderMemoSheetItems(sheet) {
-  const quickEl = $("memoSheetQuick");
-  const rakuEl = $("memoSheetRakuchin");
-  if (!quickEl || !rakuEl) return;
-  const none = `<li class="sheet-none">—</li>`;
-  quickEl.innerHTML = sheet
-    ? sheet.cards.map((c, i) => (c.deck === "quick" ? sheetCardHtml(c, "cards", i) : "")).join("") || none
-    : none;
-  rakuEl.innerHTML = sheet ? sheet.rakuchin.map((c, i) => sheetCardHtml(c, "rakuchin", i, false, true)).join("") || none : none;
-  [quickEl, rakuEl].forEach((el) => {
-    el.querySelectorAll(".sheet-swap").forEach((btn) => {
-      btn.addEventListener("click", () => swapSheetCard(btn.dataset.kind, Number(btn.dataset.idx)));
-    });
   });
 }
 
@@ -1184,7 +1168,7 @@ function setupSheet() {
 
 // ===== Calendar Memo =====
 function parseMemoData(raw) {
-  const obj = { tsukuritai: "", men: "", sakana: "", reitou: "", shitaji: "", sugudeki: "" };
+  const obj = { tsukuritai: "", men: "", sakana: "", reitou: "", shitaji: "", sugudeki: "", quick: "", rakuchin: "" };
   if (raw && typeof raw === "object" && !Array.isArray(raw)) return { ...obj, ...raw };
   return obj;
 }
@@ -1204,6 +1188,8 @@ function loadCalendarMemo() {
   memoReitou.value = data.reitou || "";
   memoShitaji.value = data.shitaji || "";
   memoSugudeki.value = data.sugudeki || "";
+  memoQuick.value = data.quick || "";
+  memoRakuchin.value = data.rakuchin || "";
   updateMemoPrintVisibility();
   autoResizeAllMemoInputs();
 }
@@ -1216,7 +1202,18 @@ function collectMemoData() {
     reitou: memoReitou.value,
     shitaji: memoShitaji.value,
     sugudeki: memoSugudeki.value,
+    quick: memoQuick.value,
+    rakuchin: memoRakuchin.value,
   };
+}
+
+// 配ったシートの ぱぱっと・らくちん を献立メモ欄に書き込む（あとは手で直せる）
+function setMemoFromSheet(sheet) {
+  memoQuick.value = sheet.cards.filter((c) => c.deck === "quick").map((c) => c.name).join("、");
+  memoRakuchin.value = sheet.rakuchin.map((c) => c.name).join("、");
+  autoResizeMemoInput(memoQuick);
+  autoResizeMemoInput(memoRakuchin);
+  saveCalendarMemo();
 }
 
 let memoSaveTimer;
