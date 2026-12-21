@@ -178,6 +178,7 @@ def cmd_save(path):
         "rakuchin": rakuchin,
         "urgent": str(data.get("urgent", "")).strip(),
         "meatDay": bool(data.get("meatDay")),
+        "meatList": str(data.get("meatList", "")).strip(),
         "createdAt": int(time.time() * 1000),
         "by": "claude",
     }

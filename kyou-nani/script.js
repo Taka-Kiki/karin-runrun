@@ -599,7 +599,8 @@ function saveWeekdayTypes() {
 // 献立を日付に貼らず、2週に1回「手札」を配って紙に印刷する。
 // 作らなかったカードは繰り越さない（直近2枚のシートを避けて配るので、また自然に回ってくる）。
 // data shape (sheets/current):
-//   { start, end, cards:[{name,deck,main,note,twoDay,urgent}], rakuchin:[同上], urgent:"", meatDay:bool, createdAt, by }
+//   { start, end, cards:[{name,deck,main,note,twoDay,urgent}], rakuchin:[同上], urgent:"", meatDay:bool, meatList:"", createdAt, by }
+//   meatList はその回だけの肉の日の買い物（空なら設定の「肉の日に買うもの」）
 // sheets/history/{start}: { cards:[名前], rakuchin:[名前], meatDay }
 const SHEET_KEY = "kondate_sheet_current";
 const SHEET_HISTORY_KEY = "kondate_sheet_history";
@@ -667,6 +668,7 @@ function normalizeSheet(raw) {
     rakuchin: asList(raw.rakuchin).map(normalizeSheetCard).filter(Boolean),
     urgent: raw.urgent || "",
     meatDay: !!raw.meatDay,
+    meatList: typeof raw.meatList === "string" ? raw.meatList.trim() : "",
     createdAt: raw.createdAt || 0,
     by: raw.by || "",
   };
@@ -1015,7 +1017,7 @@ function renderSheet() {
     <h3 class="sheet-block-title">🛒 買い物</h3>
     <p class="sheet-shop-line">サミット（2週に1回）：いつものセット＋上のらくちんストック</p>
     ${sheet.meatDay
-      ? `<p class="sheet-shop-line sheet-shop-line--meat">★ 肉の日（あおば・土日月）：${escapeHtml(settings.meatList)}<br><small>買ったら小分け冷凍（15分まで）・下味は「袋で揉むだけ」を2袋まで</small></p>`
+      ? `<p class="sheet-shop-line sheet-shop-line--meat">★ 肉の日（あおば・土日月）：${escapeHtml(sheet.meatList || settings.meatList)}<br><small>買ったら小分け冷凍（15分まで）・下味は「袋で揉むだけ」を2袋まで</small></p>`
       : ""}
     <label class="sheet-meatday-toggle no-print"><input type="checkbox" id="sheetMeatDayToggle"${sheet.meatDay ? " checked" : ""} /> 今回は肉の日あり</label>
   </div>`;
