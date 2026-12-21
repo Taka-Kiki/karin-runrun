@@ -77,13 +77,6 @@
 
       <!-- 統計 -->
 
-      <!-- 在庫ピックアップ -->
-      <div class="pinned-stock" id="pinnedStock">
-        <h3 class="pinned-stock-title">🥬 今ある食材</h3>
-        <div class="pinned-stock-chips" id="pinnedStockChips"></div>
-        <p class="pinned-stock-empty" id="pinnedStockEmpty" hidden>在庫タブで📌ピンした食材がここに出ます</p>
-      </div>
-
       <!-- 献立メモ -->
       <div class="calendar-memo" id="calendarMemoSection">
         <button class="calendar-memo-toggle" id="calendarMemoToggle" type="button">
@@ -118,12 +111,6 @@
         </div>
       </div>
 
-      <!-- 在庫の期限アラート -->
-      <div class="cal-expiry-alerts" id="calendarExpiryAlerts" hidden>
-        <div class="cal-expiry-header">⏰ 在庫の期限</div>
-        <div class="cal-expiry-content"></div>
-      </div>
-
       <!-- 副菜早見表 -->
       <div class="sides-guide" id="sidesGuide">
         <div class="sides-guide-head">
@@ -131,6 +118,19 @@
           <button class="sides-edit-toggle" id="sidesEditToggle" type="button">編集</button>
         </div>
         <div class="sides-guide-body" id="sidesGuideBody"></div>
+      </div>
+
+      <!-- 在庫まわり（いまは使っていないので一番下） -->
+      <div class="pinned-stock" id="pinnedStock">
+        <h3 class="pinned-stock-title">🥬 今ある食材</h3>
+        <div class="pinned-stock-chips" id="pinnedStockChips"></div>
+        <p class="pinned-stock-empty" id="pinnedStockEmpty" hidden>在庫タブで📌ピンした食材がここに出ます</p>
+      </div>
+
+      <!-- 在庫の期限アラート -->
+      <div class="cal-expiry-alerts" id="calendarExpiryAlerts" hidden>
+        <div class="cal-expiry-header">⏰ 在庫の期限</div>
+        <div class="cal-expiry-content"></div>
       </div>
 
       <!-- 印刷用フッター -->
