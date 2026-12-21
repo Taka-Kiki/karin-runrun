@@ -9,6 +9,7 @@
     "tagOrder": { ".read": true, ".write": true },
     "sides": { ".read": true, ".write": true },
     "weekdayTypes": { ".read": true, ".write": true },
+    "sheets": { ".read": true, ".write": true },
     "$other": { ".read": false, ".write": false }
   }
 }

@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./images/icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#FFB56B" />
-    <link rel="stylesheet" href="./style.css?v=16" />
+    <link rel="stylesheet" href="./style.css?v=17" />
   </head>
   <body>
     <header class="site-header">
@@ -19,13 +19,44 @@
     <div class="sync-status" id="syncStatus"></div>
 
     <main class="container tab-content" id="tabCalendar">
+      <!-- 2週間シート（日付なしの手札） -->
+      <section class="sheet" id="sheetSection">
+        <div class="sheet-head">
+          <h2 class="sheet-title">🗒️ 2週間シート <span class="sheet-period" id="sheetPeriod"></span></h2>
+          <div class="sheet-actions">
+            <button id="sheetDealBtn" class="sheet-deal-btn" type="button">🎲 おまかせで配る</button>
+            <button id="printBtn" class="print-btn" type="button">🖨️ 印刷</button>
+          </div>
+        </div>
+        <div class="sheet-body" id="sheetBody"></div>
+        <details class="sheet-settings" id="sheetSettings">
+          <summary>⚙️ シートの設定</summary>
+          <div class="sheet-settings-body">
+            <p class="sheet-settings-label">1枚に入れる枚数</p>
+            <div class="sheet-settings-counts">
+              <label>🍖 肉 <input type="number" min="0" max="10" data-count="meat" /></label>
+              <label>🐟 魚 <input type="number" min="0" max="10" data-count="fish" /></label>
+              <label>⚡ ぱぱっと <input type="number" min="0" max="10" data-count="quick" /></label>
+              <label>🥫 らくちん <input type="number" min="0" max="12" data-count="rakuchin" /></label>
+            </div>
+            <label class="sheet-settings-label" for="sheetMeatList">肉の日に買うもの</label>
+            <input type="text" id="sheetMeatList" class="menu-form-input" maxlength="80" />
+          </div>
+        </details>
+      </section>
+
+      <!-- カレンダー（記録・予定用。ふだんは閉じておく） -->
+      <div class="calendar-section" id="calendarSection">
+        <button class="calendar-section-toggle" id="calendarSectionToggle" type="button">
+          📅 カレンダー（記録・予定） <span class="toggle-arrow" id="calendarSectionArrow">▼</span>
+        </button>
+        <div class="calendar-section-body" id="calendarSectionBody" hidden>
       <!-- 月ナビ -->
       <div class="month-nav">
         <button id="prevMonth" class="month-nav-btn" type="button">◀</button>
         <h2 id="monthLabel" class="month-label"></h2>
         <button id="nextMonth" class="month-nav-btn" type="button">▶</button>
         <button id="todayBtn" class="today-btn" type="button">今月</button>
-        <button id="printBtn" class="print-btn" type="button">🖨️ 印刷</button>
       </div>
 
       <!-- カレンダー -->
@@ -40,6 +71,8 @@
           <span class="weekday weekday--sat">土<input type="text" class="weekday-type" data-weekday="6" maxlength="5" placeholder="＋" aria-label="土曜日の調理タイプ" /></span>
         </div>
         <div id="calendarGrid" class="calendar-grid"></div>
+      </div>
+        </div>
       </div>
 
       <!-- 統計 -->
@@ -113,6 +146,7 @@
         </div>
         <button id="addMenuBtn" class="menulist-add-btn" type="button">＋ 追加</button>
       </div>
+      <div class="menulist-decks" id="menulistDecks"></div>
       <div class="menulist-tags" id="menulistTags"></div>
       <div id="menulistItems" class="menulist-items"></div>
       <div id="untaggedSection" class="untagged-section" hidden></div>
@@ -227,6 +261,31 @@
             メニュー名
             <input id="menuEditName" type="text" class="menu-form-input" placeholder="例：カレーライス" maxlength="100" />
           </label>
+          <div class="menu-deck-fields">
+            <p class="menu-form-label">2週間シートの手札</p>
+            <div class="deck-toggle" id="menuEditDeck">
+              <button type="button" class="deck-toggle-btn" data-deck="">入れない</button>
+              <button type="button" class="deck-toggle-btn" data-deck="meat">🍖 肉</button>
+              <button type="button" class="deck-toggle-btn" data-deck="fish">🐟 魚</button>
+              <button type="button" class="deck-toggle-btn" data-deck="quick">⚡ ぱぱっと</button>
+              <button type="button" class="deck-toggle-btn" data-deck="rakuchin">🥫 らくちん</button>
+            </div>
+            <div class="deck-detail" id="menuEditDeckDetail" hidden>
+              <label class="deck-detail-field">メイン食材
+                <input id="menuEditMain" type="text" class="menu-form-input" list="deckMainList" maxlength="12" placeholder="例：豚こま" />
+              </label>
+              <label class="deck-detail-field">ひとこと
+                <input id="menuEditNote" type="text" class="menu-form-input" maxlength="20" placeholder="例：レンジ・煮るだけ" />
+              </label>
+              <label class="deck-twoday"><input type="checkbox" id="menuEditTwoDay" /> 2日もつ</label>
+            </div>
+            <datalist id="deckMainList">
+              <option value="豚こま"></option><option value="手羽元"></option><option value="鶏もも"></option><option value="ひき肉"></option>
+              <option value="鮭"></option><option value="鯖"></option><option value="サバ缶"></option><option value="シーフード"></option>
+              <option value="豆腐・卵"></option><option value="厚揚げ"></option>
+              <option value="レトルト"></option><option value="炊き込み"></option><option value="缶詰"></option><option value="冷凍"></option>
+            </datalist>
+          </div>
           <div class="menu-edit-tags">
             <p class="menu-form-label">タグ</p>
             <div id="menuEditTagsList" class="menu-edit-tags-list"></div>
@@ -329,7 +388,8 @@
         <h3>🖨️ 印刷する内容</h3>
         <p class="print-opts-hint">チェックした項目だけ印刷します</p>
         <div class="print-opts">
-          <label class="print-opt"><input type="checkbox" data-print="calendar" /> <span>📅 献立カレンダー</span></label>
+          <label class="print-opt"><input type="checkbox" data-print="sheet" /> <span>🗒️ 2週間シート</span></label>
+          <label class="print-opt"><input type="checkbox" data-print="calendar" /> <span>📅 カレンダー（記録・予定）</span></label>
           <label class="print-opt"><input type="checkbox" data-print="sides" /> <span>🥗 副菜早見表</span></label>
           <label class="print-opt"><input type="checkbox" data-print="memo" /> <span>📝 献立メモ</span></label>
           <label class="print-opt"><input type="checkbox" data-print="pinned" /> <span>🥬 今ある食材</span></label>
@@ -369,6 +429,6 @@
 
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-    <script defer src="./script.js?v=12"></script>
+    <script defer src="./script.js?v=13"></script>
   </body>
 </html>

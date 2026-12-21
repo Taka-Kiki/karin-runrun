@@ -37,6 +37,9 @@ const FIREBASE_PATHS = {
   tagOrder: "tagOrder",
   sides: "sides",
   weekdayTypes: "weekdayTypes",
+  sheetCurrent: "sheets/current",
+  sheetHistory: "sheets/history",
+  sheetSettings: "sheets/settings",
 };
 
 // Family-local-guide Firebase (買い物リスト連携用)
@@ -74,6 +77,7 @@ let activeTab = "calendar";
 // Menu list state
 let editingMenuId = null; // null = add, string = edit
 let menuListFilterTag = null;
+let menuListFilterDeck = null; // 2週間シートの手札の種類で絞り込み
 let menuListSearchQuery = "";
 let modalFilterTag = null;
 let menuListPickMode = null; // { entryIdx, editingDate, menuEntries, eventValue, eventValue2 }
@@ -363,23 +367,42 @@ function saveMenuList(list) {
   kondateFirebaseSet(FIREBASE_PATHS.menuList, list);
 }
 
-function addMenuItem(name, tags) {
+// deckFields: { deck, main, note, twoDay }（2週間シートの手札情報。省略時は変更しない）
+function applyDeckFields(item, deckFields) {
+  if (!deckFields) return;
+  if (deckFields.deck) {
+    item.deck = deckFields.deck;
+    item.main = deckFields.main || "";
+    item.note = deckFields.note || "";
+    item.twoDay = !!deckFields.twoDay;
+  } else {
+    delete item.deck;
+    delete item.main;
+    delete item.note;
+    delete item.twoDay;
+  }
+}
+
+function addMenuItem(name, tags, deckFields) {
   const list = getMenuList();
-  list.push({
+  const item = {
     id: "m_" + Date.now(),
     name: name.trim(),
     tags: tags || [],
     usageCount: 0,
-  });
+  };
+  applyDeckFields(item, deckFields);
+  list.push(item);
   saveMenuList(list);
 }
 
-function updateMenuItem(id, name, tags) {
+function updateMenuItem(id, name, tags, deckFields) {
   const list = getMenuList();
   const item = list.find((m) => m.id === id);
   if (item) {
     item.name = name.trim();
     item.tags = tags || [];
+    applyDeckFields(item, deckFields);
     saveMenuList(list);
   }
 }
@@ -454,6 +477,9 @@ const SIDES_SOUP_BASE = "油揚げ・お豆腐＋α";
 const SIDES_PRESET = {
   ingredients: [
     { emoji: "🥬", name: "小松菜", options: ["おひたし", "ナムル", "卵炒め"] },
+    { emoji: "🥬", name: "青梗菜", options: ["おひたし", "中華炒め", "ナムル"] },
+    { emoji: "🌱", name: "豆苗", options: ["ナムル", "ツナ和え", "卵炒め"] },
+    { emoji: "🌱", name: "もやし", options: ["ナムル", "ポン酢和え", "レンジ蒸し"] },
     { emoji: "🥬", name: "ほうれん草", options: ["おひたし", "胡麻和え", "バターソテー"] },
     { emoji: "🥬", name: "キャベツ", options: ["塩昆布和え", "コールスロー", "蒸し炒め"] },
     { emoji: "🥦", name: "ブロッコリー", options: ["温野菜", "おかか和え", "ソテー"] },
@@ -468,7 +494,7 @@ const SIDES_PRESET = {
     { emoji: "🍄", name: "しめじ", options: ["バター炒め", "ホイル焼き", "和え物"] },
     { emoji: "🥬", name: "大根", options: ["大根サラダ", "煮物", "なます"] },
   ],
-  soup: ["小松菜", "しめじ", "玉ねぎ", "大根", "なめこ", "わかめ", "キャベツ", "じゃがいも", "長ねぎ"],
+  soup: ["小松菜", "青梗菜", "もやし", "しめじ", "玉ねぎ", "大根", "なめこ", "わかめ", "キャベツ", "じゃがいも", "長ねぎ"],
   asis: ["冷奴", "納豆", "トマト", "めかぶ", "キムチ", "もずく", "漬物", "しらす", "枝豆", "きんぴら（作り置き）"],
 };
 
@@ -567,6 +593,482 @@ function saveWeekdayTypes() {
     weekdayTypesSaveTimer = null;
     storeWeekdayTypes(collectWeekdayTypes());
   }, 500);
+}
+
+// ===== 2週間シート（日付なしの手札） =====
+// 献立を日付に貼らず、2週に1回「手札」を配って紙に印刷する。
+// 作らなかったカードは繰り越さない（直近2枚のシートを避けて配るので、また自然に回ってくる）。
+// data shape (sheets/current):
+//   { start, end, cards:[{name,deck,main,note,twoDay,urgent}], rakuchin:[同上], urgent:"", meatDay:bool, createdAt, by }
+// sheets/history/{start}: { cards:[名前], rakuchin:[名前], meatDay }
+const SHEET_KEY = "kondate_sheet_current";
+const SHEET_HISTORY_KEY = "kondate_sheet_history";
+const SHEET_SETTINGS_KEY = "kondate_sheet_settings";
+const DECKS = {
+  meat: { label: "肉", icon: "🍖" },
+  fish: { label: "魚", icon: "🐟" },
+  quick: { label: "ぱぱっと", icon: "⚡" },
+  rakuchin: { label: "らくちん", icon: "🥫" },
+};
+const MAIN_DECKS = ["meat", "fish", "quick"]; // 主菜の手札（らくちんは別枠）
+const SHEET_SETTINGS_DEFAULT = {
+  counts: { meat: 5, fish: 3, quick: 2, rakuchin: 6 },
+  meatList: "豚こま 1kg・鶏もも 1kg・手羽元 0.8kg（安ければひき肉 300g）",
+};
+const SHEET_DAYS = 14;
+const SHEET_AVOID_RECENT = 2;          // 直近いくつのシートに出たものを避けるか
+const MAIN_CAP = 2;                    // 1枚のシートで同じメイン食材は2枚まで
+const MAIN_CAP_OVERRIDE = { "ひき肉": 1 }; // ひき肉は「安い時だけ」なので1枚まで
+const MEAT_DAY_INTERVAL_DAYS = 21;     // 前回の肉の日から3週間以上空いたら肉の日を入れる（≒月1）
+const BLANK_CARD_LINES = 3;            // 印刷時の「＋ もらい物・買った物」空欄
+const REDEAL_REPLACE_DAYS = 3;         // 開始から3日以内の配り直しは「置き換え」（前のシートは使わなかった扱い）
+const SHEET_HISTORY_KEEP_DAYS = 120;   // これより古い履歴は保存時に削除
+
+let _sheetCache = null;
+let _sheetHistoryCache = null;
+let _sheetSettingsCache = null;
+
+function readLocalJson(key, fallback) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key));
+    return v == null ? fallback : v;
+  } catch {
+    return fallback;
+  }
+}
+
+// Firebase は配列をオブジェクト（{"0":..,"2":..}）で返すことがあるので、どちらでも配列にする
+function asList(v) {
+  if (Array.isArray(v)) return v.filter((x) => x != null);
+  if (v && typeof v === "object") return Object.values(v).filter((x) => x != null);
+  return [];
+}
+
+function normalizeSheetCard(c) {
+  if (!c || typeof c !== "object") return null;
+  const name = String(c.name || "").trim();
+  if (!name) return null;
+  return {
+    name,
+    deck: c.deck || "",
+    main: c.main || "",
+    note: c.note || "",
+    twoDay: !!c.twoDay,
+    urgent: !!c.urgent,
+  };
+}
+
+function normalizeSheet(raw) {
+  if (!raw || typeof raw !== "object" || !raw.start) return null;
+  return {
+    start: raw.start,
+    end: raw.end || toDateKey(addDays(parseDateKey(raw.start), SHEET_DAYS - 1)),
+    cards: asList(raw.cards).map(normalizeSheetCard).filter(Boolean),
+    rakuchin: asList(raw.rakuchin).map(normalizeSheetCard).filter(Boolean),
+    urgent: raw.urgent || "",
+    meatDay: !!raw.meatDay,
+    createdAt: raw.createdAt || 0,
+    by: raw.by || "",
+  };
+}
+
+function getSheet() {
+  if (_sheetCache !== null) return _sheetCache || null;
+  return normalizeSheet(readLocalJson(SHEET_KEY, null));
+}
+
+function getSheetHistory() {
+  if (_sheetHistoryCache !== null) return _sheetHistoryCache;
+  const v = readLocalJson(SHEET_HISTORY_KEY, {});
+  return v && typeof v === "object" ? v : {};
+}
+
+function getSheetSettings() {
+  const raw = _sheetSettingsCache !== null ? _sheetSettingsCache : readLocalJson(SHEET_SETTINGS_KEY, {});
+  const r = raw && typeof raw === "object" ? raw : {};
+  const counts = { ...SHEET_SETTINGS_DEFAULT.counts };
+  Object.keys(counts).forEach((k) => {
+    const n = Number(r.counts && r.counts[k]);
+    if (Number.isFinite(n) && n >= 0) counts[k] = Math.min(12, Math.floor(n));
+  });
+  return {
+    counts,
+    meatList: typeof r.meatList === "string" && r.meatList.trim() ? r.meatList : SHEET_SETTINGS_DEFAULT.meatList,
+  };
+}
+
+function sheetHistoryEntry(sheet) {
+  return {
+    cards: sheet.cards.map((c) => c.name),
+    rakuchin: sheet.rakuchin.map((c) => c.name),
+    meatDay: !!sheet.meatDay,
+  };
+}
+
+// replacedStart: 配り直しで置き換えるシートの開始日（その履歴は消す）
+function saveSheet(sheet, replacedStart) {
+  const norm = normalizeSheet(sheet);
+  if (!norm) return;
+  _sheetCache = norm;
+  localStorage.setItem(SHEET_KEY, JSON.stringify(norm));
+  kondateFirebaseSet(FIREBASE_PATHS.sheetCurrent, norm, { notify: true });
+  // 履歴も同じ開始日のキーで更新（入れ替え・同日の配り直しは上書き）
+  const hist = { ...getSheetHistory(), [norm.start]: sheetHistoryEntry(norm) };
+  const updates = { [norm.start]: hist[norm.start] };
+  const removeKeys = Object.keys(hist).filter((k) => daysBetween(k, norm.start) > SHEET_HISTORY_KEEP_DAYS);
+  if (replacedStart && replacedStart !== norm.start) removeKeys.push(replacedStart);
+  removeKeys.forEach((k) => {
+    delete hist[k];
+    updates[k] = null;
+  });
+  _sheetHistoryCache = hist;
+  localStorage.setItem(SHEET_HISTORY_KEY, JSON.stringify(hist));
+  if (kondateDb) {
+    kondateDb.ref(FIREBASE_PATHS.sheetHistory).update(updates).catch((err) => {
+      console.error("Firebase write error:", FIREBASE_PATHS.sheetHistory, err.message || err);
+    });
+  }
+  renderSheet();
+}
+
+function saveSheetSettings(settings) {
+  _sheetSettingsCache = settings;
+  localStorage.setItem(SHEET_SETTINGS_KEY, JSON.stringify(settings));
+  kondateFirebaseSet(FIREBASE_PATHS.sheetSettings, settings);
+}
+
+// --- 日付ユーティリティ（YYYY-MM-DD はローカル日付） ---
+function toDateKey(date) {
+  return formatDateStr(date.getFullYear(), date.getMonth(), date.getDate());
+}
+function parseDateKey(key) {
+  const [y, m, d] = String(key).split("-").map(Number);
+  return new Date(y, (m || 1) - 1, d || 1);
+}
+function addDays(date, n) {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() + n);
+  return d;
+}
+function daysBetween(fromKey, toKey) {
+  return Math.round((parseDateKey(toKey) - parseDateKey(fromKey)) / 86400000);
+}
+function formatMonthDay(key) {
+  const d = parseDateKey(key);
+  const wd = "日月火水木金土"[d.getDay()];
+  return `${d.getMonth() + 1}/${d.getDate()}(${wd})`;
+}
+
+// --- 配る ---
+function shuffled(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function deckPool(deck) {
+  const seen = new Set();
+  return getMenuList().filter((m) => {
+    const name = (m && m.name ? m.name : "").trim();
+    if (!name || m.deck !== deck || seen.has(name)) return false;
+    seen.add(name);
+    return true;
+  });
+}
+
+function menuToCard(m) {
+  return { name: m.name.trim(), deck: m.deck || "", main: m.main || "", note: m.note || "", twoDay: !!m.twoDay, urgent: false };
+}
+
+// 直近のシート（開始日が beforeKey より前のもの）に出た料理名
+function recentSheetNames(beforeKey, n = SHEET_AVOID_RECENT) {
+  const hist = getSheetHistory();
+  const names = new Set();
+  Object.keys(hist)
+    .filter((k) => k < beforeKey)
+    .sort()
+    .slice(-n)
+    .forEach((k) => {
+      const h = hist[k] || {};
+      asList(h.cards).concat(asList(h.rakuchin)).forEach((nm) => names.add(nm));
+    });
+  return names;
+}
+
+function mainCap(main) {
+  return MAIN_CAP_OVERRIDE[main] != null ? MAIN_CAP_OVERRIDE[main] : MAIN_CAP;
+}
+
+// deck から count 枚選ぶ。優先順：最近出ていない＆食材の偏りなし → 最近出たもの → 偏り許容
+function pickFromDeck(deck, count, recent, taken) {
+  const takenNames = new Set(taken.map((c) => c.name));
+  const pool = deckPool(deck).filter((m) => !takenNames.has(m.name.trim()));
+  const fresh = shuffled(pool.filter((m) => !recent.has(m.name.trim())));
+  const stale = shuffled(pool.filter((m) => recent.has(m.name.trim())));
+  const picked = [];
+  const mainCount = {};
+  taken.forEach((c) => { if (c.main) mainCount[c.main] = (mainCount[c.main] || 0) + 1; });
+  const tryPick = (cands, respectCap) => {
+    for (const m of cands) {
+      if (picked.length >= count) return;
+      if (picked.includes(m)) continue;
+      const main = m.main || "";
+      if (respectCap && main && (mainCount[main] || 0) >= mainCap(main)) continue;
+      picked.push(m);
+      mainCount[main] = (mainCount[main] || 0) + 1;
+    }
+  };
+  tryPick(fresh, true);
+  tryPick(stale, true);
+  tryPick(fresh, false);
+  tryPick(stale, false);
+  return picked.map(menuToCard);
+}
+
+function shouldHaveMeatDay(startKey) {
+  const hist = getSheetHistory();
+  const last = Object.keys(hist)
+    .filter((k) => k < startKey && hist[k] && hist[k].meatDay)
+    .sort()
+    .pop();
+  return !last || daysBetween(last, startKey) >= MEAT_DAY_INTERVAL_DAYS;
+}
+
+function buildDealtSheet() {
+  const today = new Date();
+  const start = toDateKey(today);
+  const settings = getSheetSettings();
+  const recent = recentSheetNames(start);
+  const cards = [];
+  MAIN_DECKS.forEach((deck) => {
+    cards.push(...pickFromDeck(deck, settings.counts[deck] || 0, recent, cards));
+  });
+  const rakuchin = pickFromDeck("rakuchin", settings.counts.rakuchin || 0, recent, []);
+  return {
+    start,
+    end: toDateKey(addDays(today, SHEET_DAYS - 1)),
+    cards,
+    rakuchin,
+    urgent: "",
+    meatDay: shouldHaveMeatDay(start),
+    createdAt: Date.now(),
+    by: "app",
+  };
+}
+
+function dealSheet() {
+  const current = getSheet();
+  const today = toDateKey(new Date());
+  const elapsed = current ? daysBetween(current.start, today) : Infinity;
+  if (elapsed < SHEET_DAYS - 1) {
+    if (!confirm(`今のシート（${formatMonthDay(current.start)}〜）を配り直しますか？`)) return;
+  }
+  // 始めてすぐの配り直しは置き換え扱い：前のシートを履歴から消してから配る
+  // （使わなかったシートが「最近出た料理」「前回の肉の日」に数えられないように）
+  const replacedStart = elapsed <= REDEAL_REPLACE_DAYS && current.start !== today ? current.start : null;
+  if (replacedStart) {
+    const hist = { ...getSheetHistory() };
+    delete hist[replacedStart];
+    _sheetHistoryCache = hist;
+  }
+  const sheet = buildDealtSheet();
+  if (sheet.cards.length === 0 && sheet.rakuchin.length === 0) {
+    showToast("手札のメニューがありません（メニュータブで登録）");
+    return;
+  }
+  saveSheet(sheet, replacedStart);
+  showToast("配りました");
+}
+
+// 1枚だけ同じ種類の別メニューに入れ替える
+function swapSheetCard(kind, idx) {
+  const sheet = getSheet();
+  if (!sheet) return;
+  const list = sheet[kind];
+  const card = list && list[idx];
+  if (!card) return;
+  const deck = card.deck || (kind === "rakuchin" ? "rakuchin" : "");
+  if (!DECKS[deck]) {
+    showToast("入れ替え候補がありません");
+    return;
+  }
+  const inSheet = new Set([...sheet.cards, ...sheet.rakuchin].map((c) => c.name));
+  const pool = deckPool(deck).filter((m) => !inSheet.has(m.name.trim()));
+  if (pool.length === 0) {
+    showToast("ほかの候補がありません");
+    return;
+  }
+  const recent = recentSheetNames(sheet.start);
+  const mainCount = {};
+  list.forEach((c, i) => {
+    if (i !== idx && c.main) mainCount[c.main] = (mainCount[c.main] || 0) + 1;
+  });
+  const capOk = (m) => !m.main || (mainCount[m.main] || 0) < mainCap(m.main);
+  const tiers = [
+    pool.filter((m) => !recent.has(m.name.trim()) && capOk(m)),
+    pool.filter(capOk),
+    pool,
+  ];
+  const cands = tiers.find((t) => t.length > 0);
+  const next = cands[Math.floor(Math.random() * cands.length)];
+  list[idx] = menuToCard(next);
+  saveSheet(sheet);
+}
+
+function toggleSheetMeatDay(on) {
+  const sheet = getSheet();
+  if (!sheet) return;
+  sheet.meatDay = !!on;
+  saveSheet(sheet);
+}
+
+// --- 表示 ---
+function sheetCardHtml(card, kind, idx) {
+  const badges =
+    (card.urgent ? `<span class="sheet-badge sheet-badge--urgent">急ぎ</span>` : "") +
+    (card.twoDay ? `<span class="sheet-badge">2日</span>` : "");
+  return `<li class="sheet-card">
+    <span class="sheet-check" aria-hidden="true"></span>
+    <span class="sheet-card-text">
+      <span class="sheet-card-name">${escapeHtml(card.name)}</span>${badges}
+      ${card.note ? `<span class="sheet-card-note">${escapeHtml(card.note)}</span>` : ""}
+    </span>
+    <button type="button" class="sheet-swap" data-kind="${kind}" data-idx="${idx}" title="入れ替え" aria-label="${escapeHtml(card.name)}を入れ替え">↻</button>
+  </li>`;
+}
+
+function renderSheet() {
+  const body = $("sheetBody");
+  if (!body) return;
+  const sheet = getSheet();
+  const period = $("sheetPeriod");
+  if (period) period.textContent = sheet ? `${formatMonthDay(sheet.start)}〜${formatMonthDay(sheet.end)}` : "";
+  renderSheetSettings();
+
+  if (!sheet) {
+    body.innerHTML = `<p class="sheet-empty">まだシートがありません。「🎲 おまかせで配る」か、PCの Claude Code で「献立の印刷」と打つと作れます。</p>`;
+    return;
+  }
+
+  let html = "";
+  if (sheet.urgent) {
+    html += `<div class="sheet-urgent">🔥 急ぎで使う：${escapeHtml(sheet.urgent)}</div>`;
+  }
+
+  // 主菜の手札（種類ごと）
+  html += `<div class="sheet-block sheet-block--main">
+    <h3 class="sheet-block-title">主菜の手札 <small>日付なし・作ったら✓・作らなかったら飛ばしてOK</small></h3>`;
+  const groups = [...MAIN_DECKS, "other"];
+  groups.forEach((deck) => {
+    const items = sheet.cards
+      .map((c, i) => ({ c, i }))
+      .filter(({ c }) => (deck === "other" ? !MAIN_DECKS.includes(c.deck) : c.deck === deck));
+    if (items.length === 0) return;
+    const label = DECKS[deck] ? `${DECKS[deck].icon} ${DECKS[deck].label}` : "✏️ その他";
+    html += `<div class="sheet-group sheet-group--${deck}">
+      <div class="sheet-group-label">${label}</div>
+      <ul class="sheet-cards">${items.map(({ c, i }) => sheetCardHtml(c, "cards", i)).join("")}</ul>
+    </div>`;
+  });
+  html += `<ul class="sheet-cards sheet-cards--blank print-only">${Array.from({ length: BLANK_CARD_LINES })
+    .map(() => `<li class="sheet-card sheet-card--blank"><span class="sheet-check" aria-hidden="true"></span><span class="sheet-blank-line">＋</span></li>`)
+    .join("")}</ul>`;
+  html += `</div>`;
+
+  // らくちん
+  html += `<div class="sheet-block sheet-block--rakuchin">
+    <h3 class="sheet-block-title">🥫 ヘトヘトの日 <small>らくちんストック（今回サミットで買う分）</small></h3>
+    <ul class="sheet-cards sheet-cards--rakuchin">${sheet.rakuchin.map((c, i) => sheetCardHtml(c, "rakuchin", i)).join("") || `<li class="sheet-none">—</li>`}</ul>
+    <p class="sheet-note">それでも無理な日：納豆ごはん＋味噌汁／お惣菜／テイクアウト</p>
+  </div>`;
+
+  // 副菜・味噌汁
+  html += `<div class="sheet-block sheet-block--sides">
+    <h3 class="sheet-block-title">🥗 副菜・味噌汁 <small>2日分まとめて作る（下の副菜早見表）・作れない日は「🥢出すだけ」</small></h3>
+  </div>`;
+
+  // 買い物
+  const settings = getSheetSettings();
+  html += `<div class="sheet-block sheet-block--shop">
+    <h3 class="sheet-block-title">🛒 買い物</h3>
+    <p class="sheet-shop-line">サミット（2週に1回）：いつものセット＋上のらくちんストック</p>
+    ${sheet.meatDay
+      ? `<p class="sheet-shop-line sheet-shop-line--meat">★ 肉の日（あおば・土日月）：${escapeHtml(settings.meatList)}<br><small>買ったら小分け冷凍（15分まで）・下味は「袋で揉むだけ」を2袋まで</small></p>`
+      : ""}
+    <label class="sheet-meatday-toggle no-print"><input type="checkbox" id="sheetMeatDayToggle"${sheet.meatDay ? " checked" : ""} /> 今回は肉の日あり</label>
+  </div>`;
+
+  body.innerHTML = html;
+
+  body.querySelectorAll(".sheet-swap").forEach((btn) => {
+    btn.addEventListener("click", () => swapSheetCard(btn.dataset.kind, Number(btn.dataset.idx)));
+  });
+  const meatToggle = $("sheetMeatDayToggle");
+  if (meatToggle) meatToggle.addEventListener("change", () => toggleSheetMeatDay(meatToggle.checked));
+}
+
+function renderSheetSettings() {
+  const wrap = $("sheetSettings");
+  if (!wrap) return;
+  const s = getSheetSettings();
+  wrap.querySelectorAll("input[data-count]").forEach((el) => {
+    if (document.activeElement !== el) el.value = s.counts[el.dataset.count];
+  });
+  const meat = $("sheetMeatList");
+  if (meat && document.activeElement !== meat) meat.value = s.meatList;
+}
+
+function collectSheetSettings() {
+  const s = getSheetSettings();
+  $("sheetSettings").querySelectorAll("input[data-count]").forEach((el) => {
+    if (el.value.trim() === "") return; // 打ち直し途中の空欄で0にしない
+    const n = Math.floor(Number(el.value));
+    const max = Number(el.max) || 12;
+    if (Number.isFinite(n) && n >= 0) s.counts[el.dataset.count] = Math.min(max, n);
+  });
+  const meat = $("sheetMeatList").value.trim();
+  if (meat) s.meatList = meat;
+  return s;
+}
+
+function setupSheet() {
+  const deckWrap = $("menuEditDeck");
+  if (deckWrap) {
+    deckWrap.querySelectorAll(".deck-toggle-btn").forEach((btn) => {
+      btn.addEventListener("click", () => setMenuEditDeck(btn.dataset.deck));
+    });
+  }
+  const dealBtn = $("sheetDealBtn");
+  if (dealBtn) dealBtn.addEventListener("click", dealSheet);
+  const settings = $("sheetSettings");
+  if (settings) {
+    settings.querySelectorAll("input").forEach((el) => {
+      el.addEventListener("change", () => {
+        saveSheetSettings(collectSheetSettings());
+        renderSheet();
+      });
+    });
+  }
+  // カレンダー（記録・予定）は折りたたみ。開閉状態は端末ごとに記憶
+  const calToggle = $("calendarSectionToggle");
+  const calBody = $("calendarSectionBody");
+  if (calToggle && calBody) {
+    const applyOpen = (open) => {
+      calBody.hidden = !open;
+      const arrow = $("calendarSectionArrow");
+      if (arrow) arrow.classList.toggle("toggle-arrow--open", open);
+    };
+    applyOpen(localStorage.getItem("kondate_calendar_open") === "1");
+    calToggle.addEventListener("click", () => {
+      const open = calBody.hidden;
+      localStorage.setItem("kondate_calendar_open", open ? "1" : "0");
+      applyOpen(open);
+    });
+  }
+  renderSheet();
 }
 
 // ===== Calendar Memo =====
@@ -951,6 +1453,7 @@ function switchTab(tabName) {
   }
 
   if (tabName === "calendar") {
+    renderSheet();
     renderCalendar();
     renderPinnedStock();
     renderCalendarExpiryAlerts();
@@ -2323,6 +2826,7 @@ function renderMenuListTags() {
     btn.addEventListener("click", () => {
       const tag = btn.dataset.tag;
       menuListFilterTag = menuListFilterTag === tag ? null : tag;
+      if (menuListFilterTag) menuListFilterDeck = null;
       renderMenuList();
     });
   });
@@ -2340,7 +2844,8 @@ function renderUntaggedMenus() {
     return;
   }
 
-  const untagged = getMenuList().filter((m) => !m.tags || m.tags.length === 0);
+  // 2週間シートの手札に振り分け済みのものは整理済みとして出さない
+  const untagged = getMenuList().filter((m) => (!m.tags || m.tags.length === 0) && !DECKS[m.deck]);
   if (untagged.length === 0) {
     section.hidden = true;
     return;
@@ -2366,16 +2871,41 @@ function renderUntaggedMenus() {
   });
 }
 
+function renderMenuListDecks() {
+  const wrap = $("menulistDecks");
+  if (!wrap) return;
+  const all = getMenuList();
+  wrap.innerHTML =
+    `<span class="menulist-decks-title">手札</span>` +
+    Object.entries(DECKS)
+      .map(([key, d]) => {
+        const n = all.filter((m) => m.deck === key).length;
+        return `<button type="button" class="deck-filter-btn${menuListFilterDeck === key ? " deck-filter-btn--active" : ""}" data-deck="${key}">${d.icon} ${d.label} <small>${n}</small></button>`;
+      })
+      .join("");
+  wrap.querySelectorAll(".deck-filter-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const key = btn.dataset.deck;
+      menuListFilterDeck = menuListFilterDeck === key ? null : key;
+      if (menuListFilterDeck) menuListFilterTag = null;
+      renderMenuList();
+    });
+  });
+}
+
 function renderMenuList() {
+  renderMenuListDecks();
   renderMenuListTags();
   renderUntaggedMenus();
 
   let list = getMenuList();
 
-  // Filter by search (cross-tag) or by tag
+  // Filter by search (cross-tag) or by deck / tag
   if (menuListSearchQuery) {
     const q = menuListSearchQuery.toLowerCase();
     list = list.filter((m) => m.name.toLowerCase().includes(q));
+  } else if (menuListFilterDeck) {
+    list = list.filter((m) => m.deck === menuListFilterDeck);
   } else if (menuListFilterTag) {
     list = list.filter((m) => (m.tags || []).includes(menuListFilterTag));
   } else {
@@ -2394,7 +2924,10 @@ function renderMenuList() {
 
   menulistEmpty.hidden = true;
   menulistItems.innerHTML = list
-    .map((m) => `<button type="button" class="menulist-chip" data-id="${m.id}">${escapeHtml(m.name)}</button>`)
+    .map((m) => {
+      const icon = DECKS[m.deck] ? `<span class="menulist-chip-deck">${DECKS[m.deck].icon}</span>` : "";
+      return `<button type="button" class="menulist-chip" data-id="${m.id}">${icon}${escapeHtml(m.name)}</button>`;
+    })
     .join("");
 
   const isPickMode = menuListPickMode || memoPickMode;
@@ -2708,6 +3241,7 @@ function openMenuEditModal(id) {
   const selectedTags = item ? [...(item.tags || [])] : [];
 
   renderMenuEditTags(selectedTags);
+  setMenuEditDeck(item ? item.deck || "" : "", item);
 
   // Show delete button only when editing existing item
   $("menuEditDeleteBtn").hidden = !item;
@@ -2715,6 +3249,31 @@ function openMenuEditModal(id) {
   menuEditModal.classList.add("is-open");
   modalPushState();
   setTimeout(() => menuEditName.focus(), 100);
+}
+
+function setMenuEditDeck(deck, item) {
+  const wrap = $("menuEditDeck");
+  if (!wrap) return;
+  wrap.querySelectorAll(".deck-toggle-btn").forEach((btn) => {
+    btn.classList.toggle("deck-toggle-btn--active", btn.dataset.deck === deck);
+  });
+  $("menuEditDeckDetail").hidden = !deck;
+  if (item !== undefined) {
+    $("menuEditMain").value = (item && item.main) || "";
+    $("menuEditNote").value = (item && item.note) || "";
+    $("menuEditTwoDay").checked = !!(item && item.twoDay);
+  }
+}
+
+function collectMenuEditDeck() {
+  const active = document.querySelector("#menuEditDeck .deck-toggle-btn--active");
+  const deck = active ? active.dataset.deck : "";
+  return {
+    deck,
+    main: $("menuEditMain").value.trim(),
+    note: $("menuEditNote").value.trim(),
+    twoDay: $("menuEditTwoDay").checked,
+  };
 }
 
 function closeMenuEditModal() {
@@ -2735,11 +3294,12 @@ function saveMenuListItem() {
     tags.push(btn.dataset.tag);
   });
 
+  const deckFields = collectMenuEditDeck();
   if (editingMenuId) {
-    updateMenuItem(editingMenuId, name, tags);
+    updateMenuItem(editingMenuId, name, tags, deckFields);
     showToast("更新しました");
   } else {
-    addMenuItem(name, tags);
+    addMenuItem(name, tags, deckFields);
     showToast("追加しました");
   }
 
@@ -2952,10 +3512,11 @@ function initKondateFirebase() {
   return firebase.database();
 }
 
-function kondateFirebaseSet(path, data) {
+function kondateFirebaseSet(path, data, opts) {
   if (!kondateDb) return;
   kondateDb.ref(path).set(data).catch((err) => {
     console.error("Firebase write error:", path, err.message || err);
+    if (opts && opts.notify) showToast("クラウドに保存できませんでした（この端末にだけ保存）");
   });
 }
 
@@ -2964,6 +3525,8 @@ function setupKondateSync() {
   if (!kondateDb) {
     const status = $("syncStatus");
     if (status) status.textContent = "オフラインモード";
+    markSheetDataLoaded("current");
+    markSheetDataLoaded("sides");
     return;
   }
 
@@ -3035,6 +3598,16 @@ function setupKondateSync() {
   // Tag order listener
   kondateDb.ref(FIREBASE_PATHS.tagOrder).on("value", (snap) => {
     const val = snap.val();
+    if (val == null && !localStorage.getItem("kondate_tagOrderCloudSeen")) {
+      // クラウドに一度も無い（ルール未反映で保存できていなかった）ときだけ、この端末の並び順を初期投入
+      localStorage.setItem("kondate_tagOrderCloudSeen", "1");
+      const local = readLocalJson(TAG_ORDER_KEY, null);
+      if (Array.isArray(local) && local.length > 0) {
+        saveTagOrder(local);
+        return;
+      }
+    }
+    if (val != null) localStorage.setItem("kondate_tagOrderCloudSeen", "1");
     _tagOrderCache = val ? (Array.isArray(val) ? val : Object.values(val)) : null;
     localStorage.setItem(TAG_ORDER_KEY, JSON.stringify(_tagOrderCache));
     if (activeTab === "menulist") renderMenuList();
@@ -3059,12 +3632,40 @@ function setupKondateSync() {
   // Sides (副菜早見表) listener
   kondateDb.ref(FIREBASE_PATHS.sides).on("value", (snap) => {
     const raw = snap.val();
-    _sidesCache = normalizeSides(raw);
-    localStorage.setItem(SIDES_KEY, JSON.stringify(_sidesCache));
-    // サーバに一度も無ければプリセット投入
-    if (raw == null) seedSidesPreset();
+    if (raw == null && !localStorage.getItem("kondate_sidesCloudSeen")) {
+      // クラウドに一度も無い（ルール未反映で保存できていなかった）ときだけ、
+      // この端末の内容（空ならプリセット）を初期投入。一度クラウドを見た端末は、空＝他端末で全削除として受け入れる
+      localStorage.setItem("kondate_sidesCloudSeen", "1");
+      const local = getSides();
+      if (!sidesIsEmpty(local)) saveSides(local);
+      else seedSidesPreset();
+    } else {
+      localStorage.setItem("kondate_sidesCloudSeen", "1");
+      _sidesCache = normalizeSides(raw);
+      localStorage.setItem(SIDES_KEY, JSON.stringify(_sidesCache));
+    }
     // 編集中は上書きしない（フォーカス・入力途中を守る）
     if (activeTab === "calendar" && !sidesEditMode) renderSidesGuide();
+    markSheetDataLoaded("sides");
+  }, () => markSheetDataLoaded("sides"));
+
+  // 2週間シート listeners（Claude Code のスキルからも書き込まれる）
+  kondateDb.ref(FIREBASE_PATHS.sheetCurrent).on("value", (snap) => {
+    _sheetCache = normalizeSheet(snap.val()) || false;
+    localStorage.setItem(SHEET_KEY, JSON.stringify(_sheetCache || null));
+    renderSheet();
+    markSheetDataLoaded("current");
+  }, () => markSheetDataLoaded("current"));
+  kondateDb.ref(FIREBASE_PATHS.sheetHistory).on("value", (snap) => {
+    const val = snap.val();
+    _sheetHistoryCache = val && typeof val === "object" ? val : {};
+    localStorage.setItem(SHEET_HISTORY_KEY, JSON.stringify(_sheetHistoryCache));
+  });
+  kondateDb.ref(FIREBASE_PATHS.sheetSettings).on("value", (snap) => {
+    const val = snap.val();
+    _sheetSettingsCache = val && typeof val === "object" ? val : {};
+    localStorage.setItem(SHEET_SETTINGS_KEY, JSON.stringify(_sheetSettingsCache));
+    renderSheet();
   });
 }
 
@@ -3334,13 +3935,19 @@ function init() {
   // Scroll-to-top button
   setupScrollTopBtn();
 
+  // 2週間シート
+  setupSheet();
+
   // Firebase sync
   setupKondateSync();
+
+  maybeAutoPrint();
 }
 
 // ===== 印刷オプション =====
-const PRINT_OPTS_KEY = "kondate_print_opts";
-const PRINT_OPT_DEFAULTS = { calendar: true, memo: false, pinned: false, expiry: false, sides: true };
+// v2: 2週間シート導入に合わせて既定を「シート＋副菜早見表」に（旧設定のカレンダーONを引き継がない）
+const PRINT_OPTS_KEY = "kondate_print_opts_v2";
+const PRINT_OPT_DEFAULTS = { sheet: true, calendar: false, memo: false, pinned: false, expiry: false, sides: true };
 
 function getPrintOpts() {
   try {
@@ -3367,6 +3974,7 @@ function closePrintModal() {
 function applyPrintOptClasses(opts) {
   const body = document.body;
   // opts が false のものは印刷から除外（body クラスで @media print が消す）
+  body.classList.toggle("print-no-sheet", !opts.sheet);
   body.classList.toggle("print-no-calendar", !opts.calendar);
   body.classList.toggle("print-no-memo", !opts.memo);
   body.classList.toggle("print-no-pinned", !opts.pinned);
@@ -3472,7 +4080,13 @@ async function runPrint() {
     opts[cb.dataset.print] = cb.checked;
   });
   localStorage.setItem(PRINT_OPTS_KEY, JSON.stringify(opts));
+  closePrintModal();
+  await printWithOpts(opts);
+}
+
+async function printWithOpts(opts) {
   applyPrintOptClasses(opts);
+  if (opts.sheet) renderSheet();
 
   // 印刷時は最新の副菜早見表（読み取り表示）を描画しておく
   if (opts.sides) {
@@ -3488,10 +4102,45 @@ async function runPrint() {
   const mi = String(now.getMinutes()).padStart(2, "0");
   $("printFooter").textContent = `印刷日: ${y}/${m}/${d} ${h}:${mi}`;
 
-  closePrintModal();
   // 内容量に応じて縮小率を決めてから印刷ダイアログを開く
   await fitPrintToOnePage();
   setTimeout(() => window.print(), 150);
+}
+
+// ===== ?print=sheet で開いたら自動で印刷（Claude Code の「献立の印刷」から使う） =====
+const _sheetDataLoaded = { current: false, sides: false };
+let _autoPrintResolve = null;
+
+function markSheetDataLoaded(key) {
+  _sheetDataLoaded[key] = true;
+  if (_autoPrintResolve && _sheetDataLoaded.current && _sheetDataLoaded.sides) {
+    const resolve = _autoPrintResolve;
+    _autoPrintResolve = null;
+    resolve();
+  }
+}
+
+async function maybeAutoPrint() {
+  const params = new URLSearchParams(location.search);
+  if (params.get("print") !== "sheet") return;
+  // 再読み込みで再印刷しないよう、URL から印刷用パラメータだけ外す
+  const rest = new URLSearchParams(location.search);
+  rest.delete("print");
+  rest.delete("sides");
+  const qs = rest.toString();
+  history.replaceState(null, "", location.pathname + (qs ? "?" + qs : "") + location.hash);
+  switchTab("calendar");
+  // クラウドの最新シート・副菜早見表が届くのを待つ（最大6秒）
+  await new Promise((resolve) => {
+    if (_sheetDataLoaded.current && _sheetDataLoaded.sides) return resolve();
+    _autoPrintResolve = resolve;
+    setTimeout(resolve, 6000);
+  });
+  if (!getSheet()) {
+    showToast("印刷するシートがまだありません");
+    return;
+  }
+  await printWithOpts({ ...PRINT_OPT_DEFAULTS, sides: params.get("sides") !== "0" });
 }
 
 function migrateCalendarToMenuList() {

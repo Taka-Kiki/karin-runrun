@@ -148,6 +148,292 @@ body {
 }
 .print-btn:hover { background: var(--primary-light); }
 
+/* ===== 2週間シート（日付なしの手札） ===== */
+.sheet {
+  background: var(--white);
+  border: 1.5px solid var(--border);
+  border-radius: 14px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.sheet-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.sheet-title {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.sheet-period {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--text-light);
+  margin-left: 4px;
+}
+.sheet-actions {
+  display: flex;
+  gap: 6px;
+}
+.sheet-deal-btn {
+  font-family: inherit;
+  font-size: 0.8rem;
+  padding: 4px 10px;
+  border: 1.5px solid var(--primary);
+  border-radius: 12px;
+  background: var(--primary-light);
+  color: var(--primary-dark);
+  font-weight: 700;
+  cursor: pointer;
+}
+.sheet-deal-btn:hover { background: var(--accent); }
+.sheet-empty {
+  font-size: 0.85rem;
+  color: var(--text-light);
+  margin: 6px 0;
+}
+.sheet-urgent {
+  background: #fdf0ec;
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+  margin-bottom: 6px;
+}
+.sheet-block { margin-top: 10px; }
+.sheet-block-title {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+}
+.sheet-block-title small {
+  font-weight: 400;
+  font-size: 0.7rem;
+  color: var(--text-light);
+  margin-left: 4px;
+}
+.sheet-group {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 4px 0;
+  border-top: 1px dashed var(--border);
+}
+.sheet-group:first-of-type { border-top: none; }
+.sheet-group-label {
+  flex: 0 0 6.2em;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  font-weight: 700;
+  padding-top: 4px;
+}
+.sheet-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 2px;
+}
+.sheet-cards--rakuchin { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.sheet-card {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+.sheet-check { display: none; }
+.sheet-card-text {
+  flex: 1;
+  min-width: 0;
+}
+.sheet-card-name {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+.sheet-card-note {
+  display: block;
+  font-size: 0.7rem;
+  color: var(--text-light);
+  line-height: 1.3;
+}
+.sheet-badge {
+  display: inline-block;
+  font-size: 0.62rem;
+  padding: 0 6px;
+  border-radius: 8px;
+  border: 1px solid var(--basil);
+  color: var(--basil);
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+.sheet-badge--urgent {
+  border-color: var(--primary-dark);
+  color: var(--primary-dark);
+}
+.sheet-swap {
+  flex: 0 0 auto;
+  width: 30px;
+  height: 30px;
+  border: 1.5px solid var(--border);
+  border-radius: 50%;
+  background: var(--accent-light);
+  color: var(--text-light);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.sheet-swap:hover { background: var(--primary-light); }
+.sheet-none { color: var(--text-light); font-size: 0.8rem; }
+.sheet-note {
+  font-size: 0.75rem;
+  color: var(--text-light);
+  margin: 4px 0 0;
+}
+.sheet-shop-line {
+  font-size: 0.82rem;
+  margin: 2px 0;
+}
+.sheet-shop-line--meat {
+  background: var(--accent-light);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+.sheet-shop-line--meat small { color: var(--text-light); }
+.sheet-meatday-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.75rem;
+  color: var(--text-light);
+  margin-top: 4px;
+  cursor: pointer;
+}
+.print-only { display: none !important; }
+.sheet-settings {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  color: var(--text-light);
+}
+.sheet-settings summary { cursor: pointer; }
+.sheet-settings-body { padding-top: 6px; }
+.sheet-settings-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  margin: 6px 0 4px;
+}
+.sheet-settings-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.sheet-settings-counts input {
+  width: 3.4em;
+  font-family: inherit;
+  font-size: 0.85rem;
+  padding: 2px 4px;
+  border: 1.5px solid var(--border);
+  border-radius: 6px;
+}
+
+/* カレンダー（記録・予定）は折りたたみ */
+.calendar-section { margin-bottom: 12px; }
+.calendar-section-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 10px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  background: var(--white);
+  font-family: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+  cursor: pointer;
+}
+.calendar-section-toggle:hover { background: var(--primary-light); }
+.calendar-section-body { margin-top: 10px; }
+
+/* メニュー編集：2週間シートの手札 */
+.menu-deck-fields { margin-top: 14px; }
+.deck-toggle {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.deck-toggle-btn {
+  font-family: inherit;
+  font-size: 0.78rem;
+  padding: 4px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  background: var(--white);
+  color: var(--text);
+  cursor: pointer;
+}
+.deck-toggle-btn--active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--white);
+}
+.deck-detail {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.deck-detail[hidden] { display: none; }
+.deck-detail-field {
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.deck-twoday {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.82rem;
+}
+
+/* メニュータブ：手札で絞り込み */
+.menulist-decks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+.menulist-decks-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--primary-dark);
+  margin-right: 2px;
+}
+.deck-filter-btn {
+  font-family: inherit;
+  font-size: 0.75rem;
+  padding: 4px 12px;
+  border: 1.5px solid var(--border);
+  border-radius: 20px;
+  background: var(--white);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.deck-filter-btn small { color: var(--text-light); }
+.deck-filter-btn--active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--white);
+}
+.deck-filter-btn--active small { color: var(--white); }
+.menulist-chip-deck { margin-right: 3px; }
+
 /* ===== Calendar ===== */
 .calendar {
   background: var(--white);
@@ -2628,7 +2914,83 @@ body {
     padding: 0.3mm 2mm;
   }
 
+  /* === 2週間シート（印刷用） === */
+  .sheet {
+    border: none;
+    border-radius: 0;
+    padding: 0;
+    margin: 0 0 1.5mm;
+    background: white;
+  }
+  .sheet-head {
+    margin-bottom: 1mm;
+    padding-bottom: 0.5mm;
+    border-bottom: 1.5px solid #666;
+  }
+  .sheet-title { font-size: 13pt; color: #333; }
+  .sheet-period { font-size: 10pt; color: #333; }
+  .sheet-actions,
+  .sheet-swap,
+  .sheet-settings,
+  .no-print { display: none !important; }
+  .sheet .print-only { display: grid !important; }
+  .sheet-urgent {
+    font-size: 9pt;
+    background: none !important;
+    border: 1px solid #c84b31;
+    color: #333;
+    padding: 0.5mm 2mm;
+    margin-bottom: 1mm;
+  }
+  .sheet-block { margin-top: 1.5mm; break-inside: avoid; }
+  .sheet-block-title { font-size: 10pt; color: #333; margin-bottom: 0.5mm; }
+  .sheet-block-title small { font-size: 7.5pt; color: #555; }
+  .sheet-group { border-top: 1px solid #ccc; padding: 0.6mm 0; }
+  .sheet-group-label { font-size: 9pt; color: #333; padding-top: 0.2mm; flex-basis: 5.6em; }
+  .sheet-cards { grid-template-columns: 1fr 1fr; gap: 0.4mm 4mm; }
+  .sheet-cards--rakuchin { grid-template-columns: 1fr 1fr 1fr; }
+  .sheet-card { align-items: flex-start; gap: 1.5mm; padding: 0.3mm 0; }
+  .sheet-check {
+    display: inline-block !important;
+    flex: 0 0 auto;
+    width: 3.6mm;
+    height: 3.6mm;
+    margin-top: 0.7mm;
+    border: 1.2px solid #555;
+    border-radius: 0.8mm;
+  }
+  .sheet-card-name { font-size: 10pt; color: #333; }
+  .sheet-card-note { display: inline; font-size: 7.5pt; color: #555; margin-left: 1.5mm; }
+  .sheet-badge { font-size: 6.5pt; color: #333; border-color: #5a8a3c; }
+  .sheet-badge--urgent { border-color: #c84b31; }
+  .sheet-cards--blank {
+    margin-top: 0.8mm;
+    padding-left: calc(5.6em + 8px);
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+  .sheet-blank-line {
+    flex: 1;
+    min-height: 5mm;
+    border-bottom: 1px solid #999;
+    font-size: 9pt;
+    color: #777;
+  }
+  .sheet-note,
+  .sheet-shop-line { font-size: 8.5pt; color: #333; }
+  .sheet-shop-line--meat {
+    background: none !important;
+    border: 1px solid #e8763a;
+    padding: 0.6mm 2mm;
+  }
+  .sheet-shop-line--meat small { font-size: 7.5pt; color: #555; }
+
+  /* カレンダーは画面で閉じていても、印刷対象なら出す */
+  .calendar-section { margin: 0; }
+  .calendar-section-toggle { display: none !important; }
+  .calendar-section-body { display: block !important; margin-top: 0; }
+
   /* === 印刷オプションによる項目除外 === */
+  .print-no-sheet .sheet { display: none !important; }
   .print-no-calendar .month-nav,
   .print-no-calendar .calendar { display: none !important; }
   .print-no-memo .calendar-memo { display: none !important; }
