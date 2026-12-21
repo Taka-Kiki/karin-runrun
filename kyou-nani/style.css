@@ -2934,6 +2934,40 @@ body {
   .sheet-settings,
   .no-print { display: none !important; }
   .sheet .print-only { display: grid !important; }
+  /* 2週間カレンダー（14マス・手書き用） */
+  .sheet-cal {
+    grid-template-columns: repeat(7, 1fr);
+    margin: 1.2mm 0 1.5mm;
+    border-top: 1.5px solid #666;
+    border-left: 1.5px solid #666;
+  }
+  .sheet-cal-cell {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.3mm;
+    min-height: 21mm;
+    padding: 0.8mm 1mm;
+    border-right: 1px solid #999;
+    border-bottom: 1px solid #999;
+    overflow: hidden;
+  }
+  .sheet-cal-date { font-size: 8.5pt; font-weight: 700; color: #333; line-height: 1.2; }
+  .sheet-cal-date small { font-size: 6.5pt; font-weight: 400; margin-left: 0.6mm; }
+  .sheet-cal-cell--sun .sheet-cal-date { color: #c84b31; }
+  .sheet-cal-cell--sat .sheet-cal-date { color: #5a8a3c; }
+  .sheet-cal-event,
+  .sheet-cal-menu {
+    max-width: 100%;
+    font-size: 6.5pt;
+    line-height: 1.2;
+    color: #3a281c;
+    border-radius: 8px;
+    padding: 0.2mm 1.2mm;
+  }
+  .sheet-cal-event { border: 1px solid #5a8a3c; }
+  .sheet-cal-menu { border: 1px solid #e8763a; }
+
   .sheet-urgent {
     font-size: 9pt;
     background: none !important;

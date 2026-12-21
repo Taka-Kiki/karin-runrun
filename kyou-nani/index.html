@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="./images/icon-180.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="theme-color" content="#FFB56B" />
-    <link rel="stylesheet" href="./style.css?v=17" />
+    <link rel="stylesheet" href="./style.css?v=18" />
   </head>
   <body>
     <header class="site-header">
@@ -45,12 +45,12 @@
         </details>
       </section>
 
-      <!-- カレンダー（記録・予定用。ふだんは閉じておく） -->
+      <!-- カレンダー（記録・予定・メモ用。開閉できる） -->
       <div class="calendar-section" id="calendarSection">
         <button class="calendar-section-toggle" id="calendarSectionToggle" type="button">
           📅 カレンダー（記録・予定） <span class="toggle-arrow" id="calendarSectionArrow">▼</span>
         </button>
-        <div class="calendar-section-body" id="calendarSectionBody" hidden>
+        <div class="calendar-section-body" id="calendarSectionBody">
       <!-- 月ナビ -->
       <div class="month-nav">
         <button id="prevMonth" class="month-nav-btn" type="button">◀</button>
@@ -429,6 +429,6 @@
 
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
     <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
-    <script defer src="./script.js?v=13"></script>
+    <script defer src="./script.js?v=14"></script>
   </body>
 </html>

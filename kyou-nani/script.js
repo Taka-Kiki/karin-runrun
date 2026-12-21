@@ -940,6 +940,25 @@ function sheetCardHtml(card, kind, idx) {
   </li>`;
 }
 
+// 印刷用：シート期間の2週間カレンダー（14マス）。予定・カレンダーに入れたメモを表示し、残りは手書き用の余白
+function sheetCalendarHtml(sheet) {
+  const start = parseDateKey(sheet.start);
+  const days = Math.min(SHEET_DAYS, Math.max(1, daysBetween(sheet.start, sheet.end) + 1));
+  let cells = "";
+  for (let i = 0; i < days; i++) {
+    const d = addDays(start, i);
+    const key = toDateKey(d);
+    const wd = d.getDay();
+    const label = i === 0 || d.getDate() === 1 ? `${d.getMonth() + 1}/${d.getDate()}` : String(d.getDate());
+    const items =
+      getEventArray(key).map((e) => `<span class="sheet-cal-event">${escapeHtml(e)}</span>`).join("") +
+      getMenuArray(key).map((m) => `<span class="sheet-cal-menu">${escapeHtml(m)}</span>`).join("");
+    const cls = wd === 0 ? " sheet-cal-cell--sun" : wd === 6 ? " sheet-cal-cell--sat" : "";
+    cells += `<div class="sheet-cal-cell${cls}"><span class="sheet-cal-date">${label}<small>${"日月火水木金土"[wd]}</small></span>${items}</div>`;
+  }
+  return `<div class="sheet-cal print-only">${cells}</div>`;
+}
+
 function renderSheet() {
   const body = $("sheetBody");
   if (!body) return;
@@ -953,7 +972,7 @@ function renderSheet() {
     return;
   }
 
-  let html = "";
+  let html = sheetCalendarHtml(sheet);
   if (sheet.urgent) {
     html += `<div class="sheet-urgent">🔥 急ぎで使う：${escapeHtml(sheet.urgent)}</div>`;
   }
@@ -1052,7 +1071,7 @@ function setupSheet() {
       });
     });
   }
-  // カレンダー（記録・予定）は折りたたみ。開閉状態は端末ごとに記憶
+  // カレンダー（記録・予定）は開閉できる（既定は開く）。開閉状態は端末ごとに記憶
   const calToggle = $("calendarSectionToggle");
   const calBody = $("calendarSectionBody");
   if (calToggle && calBody) {
@@ -1061,7 +1080,7 @@ function setupSheet() {
       const arrow = $("calendarSectionArrow");
       if (arrow) arrow.classList.toggle("toggle-arrow--open", open);
     };
-    applyOpen(localStorage.getItem("kondate_calendar_open") === "1");
+    applyOpen(localStorage.getItem("kondate_calendar_open") !== "0"); // 既定は開く（メモ用に今まで通り）
     calToggle.addEventListener("click", () => {
       const open = calBody.hidden;
       localStorage.setItem("kondate_calendar_open", open ? "1" : "0");
@@ -4064,7 +4083,8 @@ async function fitPrintToOnePage() {
     const contentH = doc.body ? doc.body.scrollHeight : 0;
     document.body.removeChild(iframe);
 
-    if (contentH > pageH) {
+    // iframe の高さ（ceil(pageH)）未満の内容でも scrollHeight はその高さになるので、それを超えたときだけ縮小
+    if (contentH > Math.ceil(pageH) + 1) {
       // 実印刷とiframe測定の誤差を吸収する3%の安全マージン付きで縮小率を決定（下限 0.6）
       const zoom = Math.max(0.6, Math.floor((pageH / contentH) * 0.97 * 1000) / 1000);
       root.style.setProperty("--print-zoom", String(zoom));
